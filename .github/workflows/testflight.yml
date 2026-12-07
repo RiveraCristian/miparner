@@ -83,10 +83,13 @@ jobs:
           echo "CCACHE_CONFIGPATH=$RUNNER_TEMP/ccache/ccache.conf" >> "$GITHUB_ENV"
           echo "USE_CCACHE=1" >> "$GITHUB_ENV"
 
-      # La clave cambia en cada ejecución para que la caché se guarde siempre al
-      # final; restore-keys recupera la más reciente aunque no coincida.
+      # Se recupera aquí y se guarda en un paso aparte al final con
+      # `if: always()`: actions/cache en un solo paso sólo guarda si todo el job
+      # sale bien, y mientras el archive falle cada intento empezaría de cero.
+      # La clave cambia en cada ejecución para que siempre se guarde la última;
+      # restore-keys recupera la más reciente aunque no coincida.
       - name: Recuperar la caché de compilación
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ~/Library/Caches/ccache
           key: ccache-ios-${{ hashFiles('mobile/package-lock.json') }}-${{ github.run_id }}
@@ -173,6 +176,15 @@ jobs:
               s["PROVISIONING_PROFILE_SPECIFIER"] = ENV.fetch("PERFIL_UUID")
             end
             proyecto.save
+
+            # MapLibre Native llega por SPM y lo agrega $MLRN.post_install del
+            # Podfile también a este target. Si no está, el enlace final falla
+            # con símbolos MLN* sin resolver: se avisa aquí para no esperar al Ld.
+            if target.package_product_dependencies.any? { |d| d.product_name == "MapLibre" }
+              puts "MapLibre (SPM) enlazado al target Miparner"
+            else
+              puts "::warning title=MapLibre::El target Miparner no tiene el paquete SPM MapLibre"
+            end
           '
 
       - name: Compilar el archivo
@@ -191,6 +203,7 @@ jobs:
             -sdk iphoneos \
             -destination "generic/platform=iOS" \
             -archivePath "$RUNNER_TEMP/Miparner.xcarchive" \
+            COMPILER_INDEX_STORE_ENABLE=NO \
             archive > "$LOG" 2>&1; then
             tail -5 "$LOG"
             ccache --show-stats || true
@@ -208,7 +221,30 @@ jobs:
             | sed -e 's/%/%25/g' | while IFS= read -r linea; do
                 echo "::error title=xcodebuild::${linea:0:900}"
               done
+
+          # El enlazador no escribe "error:" en la causa, solo en el resumen
+          # ("linker command failed"). Lo útil son los símbolos sin resolver y
+          # las librerías o frameworks que no encuentra: van en una sola
+          # anotación de varias líneas (%0A es el salto de línea).
+          # Las "ld: warning:" son cientos y taparían la causa; de ellas solo
+          # interesan las de librerías autoenlazadas que no aparecen.
+          LD="$( { grep -E "Could not find or use auto-linked" "$LOG" | head -10
+                   grep -E -A3 "Undefined symbols?|ld: |symbol\(s\) not found|not found for architecture|referenced from" "$LOG" \
+                     | grep -v -E "^ld: warning:"; } | awk '!vistos[$0]++' | head -60)"
+          if [ -n "$LD" ]; then
+            echo "=============== ENLAZADOR ==============="
+            echo "$LD"
+            CUERPO="$(printf '%s' "$LD" | sed -e 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print substr($0,1,300)}')"
+            echo "::error title=Enlazador::${CUERPO:0:6000}"
+          fi
           exit 1
+
+      - name: Guardar la caché de compilación
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/Library/Caches/ccache
+          key: ccache-ios-${{ hashFiles('mobile/package-lock.json') }}-${{ github.run_id }}
 
       - name: Exportar el .ipa
         working-directory: mobile/app/ios
