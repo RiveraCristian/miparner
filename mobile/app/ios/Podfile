@@ -34,7 +34,9 @@ target 'Miparner' do
       installer,
       config[:reactNativePath],
       :mac_catalyst_enabled => false,
-      # :ccache_enabled => true
+      # Solo en CI (testflight.yml pone USE_CCACHE=1 e instala ccache): en un
+      # Mac sin ccache instalado, activarlo rompería la compilación.
+      :ccache_enabled => ENV['USE_CCACHE'] == '1'
     )
 
     # MapLibre Native no llega como pod: @maplibre/maplibre-react-native 10

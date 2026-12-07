@@ -56,6 +56,43 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          # Guarda la caché de npm entre ejecuciones.
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      # ccache guarda el resultado de compilar cada archivo C/C++/Objective-C.
+      # Casi todo el tiempo de la compilación se va en el C++ de React Native y
+      # de los pods, que no cambia entre una ejecución y otra: con la caché
+      # llena, la siguiente compilación reutiliza esos objetos en vez de
+      # rehacerlos. La primera ejecución tarda lo mismo; las siguientes, mucho
+      # menos. El Podfile lo activa solo si USE_CCACHE=1.
+      - name: Instalar ccache
+        run: |
+          brew install ccache
+          mkdir -p "$RUNNER_TEMP/ccache"
+          cat > "$RUNNER_TEMP/ccache/ccache.conf" <<CONF
+          max_size = 2G
+          base_dir = $GITHUB_WORKSPACE
+          hash_dir = false
+          file_clone = true
+          depend_mode = true
+          inode_cache = true
+          sloppiness = clang_index_store,file_stat_matches,include_file_ctime,include_file_mtime,ivfsoverlay,pch_defines,modules,system_headers,time_macros
+          CONF
+          echo "CCACHE_DIR=$HOME/Library/Caches/ccache" >> "$GITHUB_ENV"
+          echo "CCACHE_CONFIGPATH=$RUNNER_TEMP/ccache/ccache.conf" >> "$GITHUB_ENV"
+          echo "USE_CCACHE=1" >> "$GITHUB_ENV"
+
+      # La clave cambia en cada ejecución para que la caché se guarde siempre al
+      # final; restore-keys recupera la más reciente aunque no coincida.
+      - name: Recuperar la caché de compilación
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ccache
+          key: ccache-ios-${{ hashFiles('mobile/package-lock.json') }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-ios-${{ hashFiles('mobile/package-lock.json') }}-
+            ccache-ios-
 
       - name: Instalar dependencias de JavaScript
         working-directory: mobile
@@ -141,14 +178,37 @@ jobs:
       - name: Compilar el archivo
         working-directory: mobile/app/ios
         run: |
-          set -euo pipefail
-          xcodebuild -workspace Miparner.xcworkspace \
+          set -uo pipefail
+          # La salida completa son decenas de miles de líneas de advertencias:
+          # GitHub la trunca y el error real queda escondido. Va a un archivo,
+          # y si falla se muestran solo los errores con su contexto, y además
+          # como anotaciones (::error::), que se ven en el resumen de la
+          # ejecución sin abrir el log.
+          LOG="$RUNNER_TEMP/xcodebuild.log"
+          if xcodebuild -workspace Miparner.xcworkspace \
             -scheme Miparner \
             -configuration Release \
             -sdk iphoneos \
             -destination "generic/platform=iOS" \
             -archivePath "$RUNNER_TEMP/Miparner.xcarchive" \
-            archive
+            archive > "$LOG" 2>&1; then
+            tail -5 "$LOG"
+            ccache --show-stats || true
+            exit 0
+          fi
+          ccache --show-stats || true
+
+          echo "=============== ERRORES DE LA COMPILACIÓN ==============="
+          grep -n -B4 -A10 -E "(^| )(fatal )?error: |^error:|Command .* failed|PhaseScriptExecution" "$LOG" | head -400 || true
+          echo "=============== ÚLTIMAS 60 LÍNEAS ==============="
+          tail -60 "$LOG"
+
+          # Las anotaciones aceptan una línea cada una; el % hay que escaparlo.
+          grep -E "(^| )(fatal )?error: |^error:" "$LOG" | sort -u | head -20 \
+            | sed -e 's/%/%25/g' | while IFS= read -r linea; do
+                echo "::error title=xcodebuild::${linea:0:900}"
+              done
+          exit 1
 
       - name: Exportar el .ipa
         working-directory: mobile/app/ios

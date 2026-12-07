@@ -18,6 +18,13 @@ name: Desplegar a DigitalOcean
 on:
   push:
     branches: [main]
+    # Se trabaja directo en main: sin esto, cada cambio de la app móvil o de
+    # la compilación de iOS reconstruía y redesplegaba el servidor sin motivo.
+    paths-ignore:
+      - "mobile/**"
+      - ".github/workflows/testflight.yml"
+      - "design/**"
+      - "**.md"
   # Permite relanzar el despliegue a mano sin tocar el código.
   workflow_dispatch:
 
