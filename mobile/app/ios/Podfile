@@ -37,6 +37,13 @@ target 'Miparner' do
       # :ccache_enabled => true
     )
 
+    # MapLibre Native no llega como pod: @maplibre/maplibre-react-native 10
+    # lo agrega como paquete Swift (SPM) al pod y a la app, pero sólo si se
+    # llama a esto. Sin esta línea los archivos MLRN*.m no encuentran
+    # <MapLibre/MapLibre.h> y el archive falla en ScanDependencies. En Expo lo
+    # inserta su plugin; en un proyecto sin Expo hay que ponerlo a mano.
+    $MLRN.post_install(installer)
+
     # React Native 0.76 trae fmt 9.1.0, que activa `consteval` con el clang de
     # Xcode 16.3 en adelante, y ese compilador lo rechaza ("call to consteval
     # function ... is not a constant expression"). Apple exige Xcode 26 para
