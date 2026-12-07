@@ -77,6 +77,17 @@ cat > /etc/docker/daemon.json <<'JSON'
 JSON
 systemctl restart docker
 
+# El journal del sistema crece hasta el 10 % del disco y no lo limpia nadie: en
+# el droplet llegó a 915 MB y dejó el despliegue sin sitio para descargar las
+# imágenes. Con 100 MB sobra para diagnosticar los últimos días.
+mkdir -p /etc/systemd/journald.conf.d
+cat > /etc/systemd/journald.conf.d/miparner.conf <<'CONF'
+[Journal]
+SystemMaxUse=100M
+CONF
+systemctl restart systemd-journald
+journalctl --vacuum-size=100M >/dev/null 2>&1 || true
+
 # --------------------------------------------------------------------------
 verde "4/9  PostgreSQL + PostGIS"
 if command -v psql >/dev/null 2>&1; then
