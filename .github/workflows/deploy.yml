@@ -84,6 +84,37 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Limpieza en un paso propio y PRIMERO, antes incluso de copiar nada.
+      #
+      # Con el disco al 100 % el script de despliegue moría antes de llegar a
+      # su propia limpieza: `docker login` y el `cat > .env` necesitan escribir
+      # en disco y, con `set -e`, el primer "no space left on device" lo
+      # abortaba todo. `docker image prune` no necesita espacio libre para
+      # borrar, así que aquí sí se puede ejecutar con el disco lleno.
+      #
+      # Borra toda imagen que ningún contenedor use: las de despliegues
+      # anteriores. La versión que está sirviendo ahora no se toca, porque
+      # sus contenedores la tienen en uso. NUNCA se borran volúmenes: ahí
+      # viven los documentos de validación y los certificados TLS de Caddy.
+      - name: Liberar disco en el droplet
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script: |
+            echo "--- Disco antes ---"
+            df -h / | tail -1
+            docker container prune -f || true
+            docker image prune -af || true
+            docker builder prune -af || true
+            echo "--- Disco después ---"
+            df -h / | tail -1
+            docker system df || true
+            # Si lo que llena el disco no es Docker, esto dice qué es.
+            echo "--- Lo que más ocupa ---"
+            du -xh --max-depth=2 /var /opt /home 2>/dev/null | sort -rh | head -15 || true
+
       - name: Copiar docker-compose al servidor
         uses: appleboy/scp-action@v0.1.7
         with:

@@ -41,11 +41,17 @@ jobs:
   testflight:
     name: Compilar y subir
     # Runner con Xcode. Para repositorios públicos no cuesta minutos.
-    runs-on: macos-15
+    # macos-26 y no macos-15: desde el 28 de abril de 2026 App Store Connect
+    # rechaza compilaciones que no se hicieron con Xcode 26 (SDK de iOS 26), y
+    # Xcode 26 es el que trae por defecto esta imagen.
+    runs-on: macos-26
     timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Versión de Xcode
+        run: xcodebuild -version
 
       - uses: actions/setup-node@v4
         with:
@@ -92,11 +98,45 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -k "$CLAVE_LLAVERO" "$LLAVERO"
           security list-keychain -d user -s "$LLAVERO"
 
-          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
-          echo -n "$PERFIL" | base64 --decode \
-            > ~/Library/MobileDevice/Provisioning\ Profiles/miparner.mobileprovision
+          # Xcode encuentra el perfil por su UUID, que va dentro del propio
+          # archivo: se lee de ahí para no tener que copiarlo a mano en un secreto.
+          echo -n "$PERFIL" | base64 --decode > "$RUNNER_TEMP/perfil.mobileprovision"
+          security cms -D -i "$RUNNER_TEMP/perfil.mobileprovision" > "$RUNNER_TEMP/perfil.plist"
+          PERFIL_UUID="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$RUNNER_TEMP/perfil.plist")"
+          echo "Perfil: $(/usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/perfil.plist") ($PERFIL_UUID)"
 
-          rm -f "$RUNNER_TEMP/cert.p12"
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          cp "$RUNNER_TEMP/perfil.mobileprovision" \
+            ~/Library/MobileDevice/Provisioning\ Profiles/"$PERFIL_UUID".mobileprovision
+          echo "PERFIL_UUID=$PERFIL_UUID" >> "$GITHUB_ENV"
+
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/perfil.mobileprovision" "$RUNNER_TEMP/perfil.plist"
+
+      # La firma manual se fija SOLO en el target de la app. Pasarla por línea
+      # de comandos (CODE_SIGN_STYLE=Manual, PROVISIONING_PROFILE_SPECIFIER=…)
+      # la aplica también a los pods, y los bundles de recursos de los pods no
+      # aceptan perfil: el archive falla con "does not support provisioning
+      # profiles". Se edita el proyecto dentro del runner, así el repositorio
+      # sigue con firma automática para quien compile en un Mac.
+      - name: Configurar la firma del target Miparner
+        working-directory: mobile/app/ios
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          ruby -e '
+            require "xcodeproj"
+            proyecto = Xcodeproj::Project.open("Miparner.xcodeproj")
+            target = proyecto.targets.find { |t| t.name == "Miparner" } or abort "No está el target Miparner"
+            target.build_configurations.select { |c| c.name == "Release" }.each do |c|
+              s = c.build_settings
+              s["CODE_SIGN_STYLE"] = "Manual"
+              s["DEVELOPMENT_TEAM"] = ENV.fetch("TEAM_ID")
+              s["CODE_SIGN_IDENTITY"] = "Apple Distribution"
+              s["CODE_SIGN_IDENTITY[sdk=iphoneos*]"] = "Apple Distribution"
+              s["PROVISIONING_PROFILE_SPECIFIER"] = ENV.fetch("PERFIL_UUID")
+            end
+            proyecto.save
+          '
 
       - name: Compilar el archivo
         working-directory: mobile/app/ios
@@ -106,9 +146,8 @@ jobs:
             -scheme Miparner \
             -configuration Release \
             -sdk iphoneos \
+            -destination "generic/platform=iOS" \
             -archivePath "$RUNNER_TEMP/Miparner.xcarchive" \
-            DEVELOPMENT_TEAM="${{ secrets.APPLE_TEAM_ID }}" \
-            CODE_SIGN_STYLE=Manual \
             archive
 
       - name: Exportar el .ipa
@@ -120,8 +159,14 @@ jobs:
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
-            <key>method</key><string>app-store</string>
+            <key>method</key><string>app-store-connect</string>
             <key>teamID</key><string>${{ secrets.APPLE_TEAM_ID }}</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>cl.miparner</key><string>${PERFIL_UUID}</string>
+            </dict>
             <key>uploadSymbols</key><true/>
             <key>destination</key><string>export</string>
           </dict>
