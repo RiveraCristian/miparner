@@ -53,6 +53,21 @@ jobs:
       - name: Versión de Xcode
         run: xcodebuild -version
 
+      # App Store Connect rechaza en la subida, al final de todo, un ícono con
+      # canal alfa (error 90717). Se comprueba aquí para fallar en segundos y
+      # no después de compilar. iOS redondea las esquinas solo: el ícono debe
+      # ser un cuadrado lleno, sin esquinas transparentes.
+      - name: Verificar el ícono
+        working-directory: mobile/app/ios/Miparner/Images.xcassets/AppIcon.appiconset
+        run: |
+          for f in *.png; do
+            if sips -g hasAlpha "$f" | grep -q "hasAlpha: yes"; then
+              echo "::error title=Ícono::$f tiene canal alfa; App Store Connect lo rechaza. Expórtalo sin transparencia."
+              exit 1
+            fi
+          done
+          echo "Ícono sin canal alfa"
+
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
