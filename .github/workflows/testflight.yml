@@ -176,15 +176,6 @@ jobs:
               s["PROVISIONING_PROFILE_SPECIFIER"] = ENV.fetch("PERFIL_UUID")
             end
             proyecto.save
-
-            # MapLibre Native llega por SPM y lo agrega $MLRN.post_install del
-            # Podfile también a este target. Si no está, el enlace final falla
-            # con símbolos MLN* sin resolver: se avisa aquí para no esperar al Ld.
-            if target.package_product_dependencies.any? { |d| d.product_name == "MapLibre" }
-              puts "MapLibre (SPM) enlazado al target Miparner"
-            else
-              puts "::warning title=MapLibre::El target Miparner no tiene el paquete SPM MapLibre"
-            end
           '
 
       - name: Compilar el archivo

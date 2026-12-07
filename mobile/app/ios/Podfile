@@ -23,6 +23,17 @@ target 'Miparner' do
     :app_path => "#{Pod::Config.instance.installation_root}/.."
   )
 
+  # MapLibre Native como pod y no como paquete Swift (SPM), que es lo que
+  # @maplibre/maplibre-react-native 10 propone con $MLRN.post_install. Por SPM
+  # el framework queda enlazado dos veces, en el pod y en la app, cada uno en
+  # su propio proyecto, y el archive falla al copiar dos veces la misma firma:
+  # "MapLibre.xcframework-ios.signature couldn't be copied to Signatures".
+  # Como pod entra una sola vez y CocoaPods lo enlaza e incrusta en la app.
+  # Es el mismo MapLibre.dynamic.xcframework que bajaría SPM. Si se actualiza
+  # @maplibre/maplibre-react-native, mantener esta versión igual a
+  # $MLRN_NATIVE_VERSION de su podspec.
+  pod 'MapLibre', '6.17.1'
+
   target 'MiparnerTests' do
     inherit! :complete
     # Pods for testing
@@ -39,12 +50,24 @@ target 'Miparner' do
       :ccache_enabled => ENV['USE_CCACHE'] == '1'
     )
 
-    # MapLibre Native no llega como pod: @maplibre/maplibre-react-native 10
-    # lo agrega como paquete Swift (SPM) al pod y a la app, pero sólo si se
-    # llama a esto. Sin esta línea los archivos MLRN*.m no encuentran
-    # <MapLibre/MapLibre.h> y el archive falla en ScanDependencies. En Expo lo
-    # inserta su plugin; en un proyecto sin Expo hay que ponerlo a mano.
-    $MLRN.post_install(installer)
+    # El pod maplibre-react-native no declara dependencia de MapLibre (espera
+    # recibirlo por SPM), así que sus archivos MLRN*.m no encuentran
+    # <MapLibre/MapLibre.h> y el archive falla en ScanDependencies. Se le
+    # apunta a los headers del xcframework ya descargado en Pods/, una ruta por
+    # SDK porque el dispositivo y el simulador traen carpetas distintas. Solo
+    # necesita los headers: el enlace y la incrustación los hace la app.
+    rebanadas = Dir.glob(File.join(installer.sandbox.root.to_s, 'MapLibre', '**', 'MapLibre.xcframework', 'ios-*'))
+    dispositivo = rebanadas.find { |r| !r.include?('simulator') }
+    simulador = rebanadas.find { |r| r.include?('simulator') }
+    raise 'No se encontró MapLibre.xcframework en Pods/MapLibre' unless dispositivo
+    raiz_pods = installer.sandbox.root.to_s
+    a_pods = ->(r) { r.sub(raiz_pods, '${PODS_ROOT}') }
+    installer.pods_project.targets.select { |t| t.name == 'maplibre-react-native' }.each do |target|
+      target.build_configurations.each do |config|
+        config.build_settings['FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]'] = ['$(inherited)', "\"#{a_pods.(dispositivo)}\""]
+        config.build_settings['FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]'] = ['$(inherited)', "\"#{a_pods.(simulador)}\""] if simulador
+      end
+    end
 
     # React Native 0.76 trae fmt 9.1.0, que activa `consteval` con el clang de
     # Xcode 16.3 en adelante, y ese compilador lo rechaza ("call to consteval
