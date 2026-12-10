@@ -74,9 +74,25 @@ export async function getPerfil(usuarioId: number) {
   };
 }
 
+/**
+ * Cómo aparece alguien en el ranking, que ven todos los usuarios: nombre de
+ * pila e inicial del primer apellido ("Camila R."). El nombre completo de
+ * otra persona no le sirve a nadie para competir y sí la expone.
+ */
+function nombrePublico(nombreCompleto: string): string {
+  const [nombre, apellido] = nombreCompleto.trim().split(/\s+/);
+  if (!nombre) return "";
+  return apellido ? `${nombre} ${apellido[0].toUpperCase()}.` : nombre;
+}
+
+/**
+ * Las cuentas desactivadas no aparecen: incluye las borradas, que quedan con
+ * el nombre "Cuenta eliminada", y las de quien retiró su consentimiento.
+ */
 export async function ranking(rol: "deportista" | "voluntario") {
   if (rol === "voluntario") {
     const filas = await prisma.voluntarioPerfil.findMany({
+      where: { usuario: { usuarioActivo: true } },
       orderBy: { voluntarioPuntos: "desc" },
       take: 20,
       select: {
@@ -90,13 +106,14 @@ export async function ranking(rol: "deportista" | "voluntario") {
       pos: i + 1,
       posicion: i + 1,
       usuarioId: f.voluntarioUsuarioId,
-      nombre: f.usuario.usuarioNombre,
+      nombre: nombrePublico(f.usuario.usuarioNombre),
       puntos: f.voluntarioPuntos,
       nivel: f.voluntarioNivel,
     }));
   }
 
   const filas = await prisma.deportistaPerfil.findMany({
+    where: { usuario: { usuarioActivo: true } },
     orderBy: { deportistaPuntos: "desc" },
     take: 20,
     select: {
@@ -110,7 +127,7 @@ export async function ranking(rol: "deportista" | "voluntario") {
     pos: i + 1,
     posicion: i + 1,
     usuarioId: f.deportistaUsuarioId,
-    nombre: f.usuario.usuarioNombre,
+    nombre: nombrePublico(f.usuario.usuarioNombre),
     puntos: f.deportistaPuntos,
     nivel: f.deportistaNivel,
   }));

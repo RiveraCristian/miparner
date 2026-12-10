@@ -15,7 +15,7 @@
  * y el campo dice qué se marcó. Quien no puede escribir una dirección exacta
  * puede señalarla, y quien no ve el mapa puede escribirla.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, StyleSheet, Text, TextInput, View } from "react-native";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -30,6 +30,7 @@ import { useMiUbicacion } from "../../../../shared/ubicacion";
 import { BuscadorDireccion, PistaBuscar, type Lugar } from "../../../../shared/BuscadorDireccion";
 import { CuandoLoQuiero, type Cuando } from "../../../../shared/CuandoLoQuiero";
 import { anunciar } from "../../../../shared/anuncios";
+import { tituloApoyo, useCatalogo } from "../../../../shared/catalogos";
 import { Card, Etiqueta, Pill, PrimaryButton, Screen } from "../../../../shared/ui";
 import type { LatLng, PuntoElegido, Viaje } from "../../../../shared/types";
 import type { RootStackParams } from "../../navigation";
@@ -37,12 +38,12 @@ import type { RootStackParams } from "../../navigation";
 /** Si el GPS no responde (permiso denegado, interior sin señal), se parte de aquí. */
 const ORIGEN_RESPALDO = { ...MAPA_CENTRO_DEFECTO, texto: "Centro de Santiago" };
 
-const NECESIDADES = [
-  { key: "silla_ruedas", label: "Silla de ruedas" },
-  { key: "guia_visual", label: "Guía visual" },
-  { key: "rampa", label: "Rampa" },
-  { key: "acompanante", label: "Acompañante" },
-];
+/**
+ * Apoyos que se ofrecen siempre, además de los del perfil. Son claves del
+ * catálogo del backend, igual que las del perfil, para que el voluntario las
+ * lea con el mismo nombre.
+ */
+const APOYOS_COMUNES = ["silla_ruedas_manual", "guia_visual", "rampa", "acompanante"];
 
 const MAX_COMENTARIO = 1000;
 
@@ -59,7 +60,16 @@ export function SolicitarScreen() {
    */
   const destinoInicial = useRoute<RouteProp<RootStackParams, "Solicitar">>().params?.destino;
   const [destino, setDestino] = useState<Punto | null>(destinoInicial ?? null);
-  const [necesidades, setNecesidades] = useState<string[]>(["silla_ruedas"]);
+  /*
+   * La solicitud parte con los apoyos que la persona declaró en su perfil.
+   * Antes venía marcada "Silla de ruedas" para todos, y quien tiene otra
+   * discapacidad (o no la ve en pantalla) la enviaba sin darse cuenta.
+   */
+  const [necesidades, setNecesidades] = useState<string[]>([]);
+  const [apoyosPerfil, setApoyosPerfil] = useState<string[]>([]);
+  /** Si ya tocó algún apoyo, el perfil que llegue tarde no le pisa la elección. */
+  const eligioApoyos = useRef(false);
+  const { catalogo } = useCatalogo();
   const [comentario, setComentario] = useState("");
   const [notaVoz, setNotaVoz] = useState<GrabacionVoz | null>(null);
   const [cuando, setCuando] = useState<Cuando>(null);
@@ -86,8 +96,23 @@ export function SolicitarScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [destinoInicial?.lat, destinoInicial?.lng, destinoInicial?.texto]);
 
-  const toggle = (k: string) =>
+  useEffect(() => {
+    api<{ deportistaPerfil?: { deportistaNecesidades?: string[] } | null }>("/auth/me")
+      .then((me) => {
+        const propios = me.deportistaPerfil?.deportistaNecesidades ?? [];
+        setApoyosPerfil(propios);
+        if (!eligioApoyos.current) setNecesidades(propios);
+      })
+      .catch(() => {});
+  }, []);
+
+  /** Primero los del perfil, después los comunes que no estén ya. */
+  const opcionesApoyo = [...new Set([...apoyosPerfil, ...APOYOS_COMUNES])];
+
+  const toggle = (k: string) => {
+    eligioApoyos.current = true;
     setNecesidades((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
+  };
 
   function elegirEnMapa(p: LatLng) {
     const punto = { ...p, texto: "Punto marcado en el mapa" };
@@ -251,8 +276,8 @@ export function SolicitarScreen() {
       {/* ------------------------------------------------------- Apoyos */}
       <Etiqueta style={{ marginTop: 22, marginBottom: 10 }}>Apoyo que necesito</Etiqueta>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {NECESIDADES.map((n) => (
-          <Pill key={n.key} label={n.label} active={necesidades.includes(n.key)} onPress={() => toggle(n.key)} />
+        {opcionesApoyo.map((k) => (
+          <Pill key={k} label={tituloApoyo(catalogo, k)} active={necesidades.includes(k)} onPress={() => toggle(k)} />
         ))}
       </View>
 

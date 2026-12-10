@@ -13,7 +13,8 @@ export const solicitarSchema = z.object({
   // Calle y comuna del destino cuando se eligió en el buscador. Es lo que
   // permite reconocer el lugar después, en los destinos frecuentes.
   destinoDireccion: z.string().trim().max(255).optional(),
-  necesidades: z.array(z.string()).max(10).optional(),
+  // La app propone de entrada los apoyos del perfil, que admite hasta 30.
+  necesidades: z.array(z.string().max(60)).max(30).optional(),
   // Lo que la persona necesita, con sus palabras. Lo lee el voluntario antes
   // de aceptar, así que va en el mismo formulario de la solicitud.
   comentario: z.string().trim().max(1000).optional(),

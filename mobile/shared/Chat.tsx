@@ -15,9 +15,11 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -39,6 +41,7 @@ import { Estado, Vacio } from "./ui";
 // Permisos y errores del micrófono, compartidos con la nota de voz de la solicitud.
 import { mensajeFalloGrabacion, pedirPermisoMic } from "./voz";
 import type { Conversacion, Mensaje } from "./types";
+import { iniciales } from "./nombres";
 
 const hora = (iso: string) =>
   new Date(iso).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" });
@@ -67,6 +70,24 @@ export function Chat({ viajeId, yoId }: { viajeId: number; yoId: number }) {
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
+  /** Distancia del chat al borde superior de la ventana: ver el teclado abajo. */
+  const caja = useRef<View>(null);
+  const [desfase, setDesfase] = useState(0);
+  /*
+   * En Android, al cerrarse el teclado React Native informa una posición que
+   * descuenta la barra de estado, y quedaba un hueco bajo la barra de texto.
+   * Con el teclado cerrado no hay nada que esquivar, así que se apaga.
+   */
+  const [tecladoAbierto, setTecladoAbierto] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const abre = Keyboard.addListener("keyboardDidShow", () => setTecladoAbierto(true));
+    const cierra = Keyboard.addListener("keyboardDidHide", () => setTecladoAbierto(false));
+    return () => {
+      abre.remove();
+      cierra.remove();
+    };
+  }, []);
 
   // Grabación en curso.
   const [grabando, setGrabando] = useState(false);
@@ -335,16 +356,38 @@ export function Chat({ viajeId, yoId }: { viajeId: number; yoId: number }) {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["bottom"]}>
+      {/*
+        El teclado tapaba el cuadro de texto en Android: desde Android 15 la
+        app se dibuja de borde a borde (targetSdk 35) y adjustResize ya no
+        achica la ventana, así que hay que apartarse del teclado a mano, igual
+        que en iOS. KeyboardAvoidingView mide su caja respecto de su padre, no
+        de la pantalla; el desfase es lo que hay encima (la cabecera y la barra
+        de estado), y se mide en vez de suponerlo. Donde adjustResize sí
+        funciona, la caja ya termina sobre el teclado y no se agrega nada.
+
+        En Android, measureInWindow descuenta la barra de estado y la posición
+        del teclado no; sin devolverla, la barra de texto quedaba medio tapada.
+      */}
+      <View
+        ref={caja}
+        style={{ flex: 1 }}
+        onLayout={() =>
+          caja.current?.measureInWindow((_x, y) =>
+            setDesfase(y + (Platform.OS === "android" ? (StatusBar.currentHeight ?? 0) : 0)),
+          )
+        }
+      >
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
+        behavior="padding"
+        keyboardVerticalOffset={desfase}
+        enabled={Platform.OS === "ios" || tecladoAbierto}
       >
         {/* Con quién se habla, siempre visible. */}
         <View style={estilos.cabecera}>
           <View style={estilos.avatar}>
             <Text style={estilos.avatarTexto}>
-              {(conv?.contraparte?.nombre ?? "··").slice(0, 2).toUpperCase()}
+              {iniciales(conv?.contraparte?.nombre)}
             </Text>
           </View>
           <View style={{ flex: 1 }}>
@@ -490,6 +533,7 @@ export function Chat({ viajeId, yoId }: { viajeId: number; yoId: number }) {
           </View>
         )}
       </KeyboardAvoidingView>
+      </View>
     </SafeAreaView>
   );
 }

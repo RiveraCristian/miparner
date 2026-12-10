@@ -9,6 +9,7 @@ import { useAuth } from "../../../../shared/auth";
 import { FondoConstelacion } from "../../../../shared/FondoConstelacion";
 import { Card, Estado, Etiqueta, GhostButton, PanelIndigo, Screen } from "../../../../shared/ui";
 import type { RootStackParams } from "../../navigation";
+import { iniciales } from "../../../../shared/nombres";
 
 interface Me {
   voluntarioPerfil?: { voluntarioValidado: boolean; voluntarioVehiculo: string | null; voluntarioPatente: string | null } | null;
@@ -37,7 +38,7 @@ export function PerfilScreen() {
       <PanelIndigo style={{ alignItems: "center", marginBottom: 16, overflow: "hidden" }}>
         <FondoConstelacion />
         <View style={styles.avatar}>
-          <Text style={styles.avatarTexto}>{user?.nombre?.slice(0, 2).toUpperCase()}</Text>
+          <Text style={styles.avatarTexto}>{iniciales(user?.nombre)}</Text>
         </View>
         <Text style={styles.heroNombre}>{user?.nombre}</Text>
         <Text style={styles.heroCorreo}>{user?.correo}</Text>

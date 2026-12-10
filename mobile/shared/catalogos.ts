@@ -96,3 +96,11 @@ export function apoyosSugeridos(
     }))
     .filter((g) => g.apoyos.length > 0);
 }
+
+/**
+ * Nombre legible de un apoyo. Si el catálogo aún no llega, o la clave es de
+ * una versión anterior de la app, se muestra la clave sin guiones bajos.
+ */
+export function tituloApoyo(catalogo: CatalogoDiscapacidad | null, clave: string): string {
+  return catalogo?.apoyos.find((a) => a.clave === clave)?.titulo ?? clave.replace(/_/g, " ");
+}

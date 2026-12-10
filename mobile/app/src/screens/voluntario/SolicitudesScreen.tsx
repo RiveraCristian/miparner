@@ -11,6 +11,8 @@ import { mmss } from "../../../../shared/voz";
 import { Card, Estado, EsqueletoTarjeta, PrimaryButton, Screen, Vacio } from "../../../../shared/ui";
 import type { SolicitudCercana } from "../../../../shared/types";
 import type { RootStackParams } from "../../navigation";
+import { iniciales } from "../../../../shared/nombres";
+import { tituloApoyo, useCatalogo } from "../../../../shared/catalogos";
 
 /** Nivel atlético autodeclarado, con su mayúscula para mostrarlo. */
 const nivelLabel = (n: string) => n.charAt(0).toUpperCase() + n.slice(1);
@@ -50,6 +52,8 @@ function formatearCuando(programado: string | null): { texto: string; urgente: b
 export function SolicitudesScreen() {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParams>>();
   const [items, setItems] = useState<SolicitudCercana[] | null>(null);
+  /** Para leer los apoyos pedidos con su nombre y no con la clave interna. */
+  const { catalogo } = useCatalogo();
   const [busy, setBusy] = useState<number | null>(null);
   // Nota de voz: qué solicitud suena ahora y si está cargando.
   const [vozId, setVozId] = useState<number | null>(null);
@@ -163,7 +167,7 @@ export function SolicitudesScreen() {
         <Card key={s.viaje_id} style={{ marginBottom: 14 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <View style={styles.avatar}>
-              <Text style={styles.avatarTexto}>{s.deportista_nombre.slice(0, 2).toUpperCase()}</Text>
+              <Text style={styles.avatarTexto}>{iniciales(s.deportista_nombre)}</Text>
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[font.h3]} numberOfLines={1}>{s.deportista_nombre}</Text>
@@ -198,7 +202,7 @@ export function SolicitudesScreen() {
           {(s.viaje_necesidades ?? []).length > 0 && (
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12 }}>
               {(s.viaje_necesidades ?? []).map((n) => (
-                <Estado key={n} text={n.replace(/_/g, " ")} tipo="indigo" />
+                <Estado key={n} text={tituloApoyo(catalogo, n)} tipo="indigo" />
               ))}
             </View>
           )}
