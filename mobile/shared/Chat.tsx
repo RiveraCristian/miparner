@@ -506,11 +506,19 @@ export function Chat({ viajeId, yoId }: { viajeId: number; yoId: number }) {
             ListEmptyComponent={
               <Vacio
                 icon={MessageSquare}
-                titulo={sinContraparte ? "Todavía no hay con quién hablar" : "Aún no hay mensajes"}
+                titulo={
+                  bloqueada
+                    ? "No hay mensajes que mostrar"
+                    : sinContraparte
+                      ? "Todavía no hay con quién hablar"
+                      : "Aún no hay mensajes"
+                }
                 detalle={
-                  sinContraparte
-                    ? "En cuanto un voluntario acepte tu acompañamiento podrán escribirse aquí."
-                    : "Escribe el primero: cuenta dónde estás o cualquier detalle útil."
+                  bloqueada
+                    ? "Esta conversación está cerrada."
+                    : sinContraparte
+                      ? "En cuanto un voluntario acepte tu acompañamiento podrán escribirse aquí."
+                      : "Escribe el primero: cuenta dónde estás o cualquier detalle útil."
                 }
               />
             }
