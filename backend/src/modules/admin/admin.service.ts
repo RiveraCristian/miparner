@@ -522,10 +522,12 @@ const SELECT_PERSONA = {
 } as const;
 
 /**
- * Cola de reportes de audio. Normaliza los dos orígenes (mensaje de voz del
- * chat y nota de voz de la solicitud) a una ficha común: quién reportó, autor
- * del audio, duración, la URL protegida para reproducirlo y si el audio sigue
- * disponible (deja de estarlo cuando ya se retiró).
+ * Cola de reportes. Normaliza los orígenes a una ficha común:
+ *  · "mensaje": un mensaje del chat, de voz o de texto.
+ *  · "solicitud": la nota de voz de una solicitud.
+ *  · "bloqueo": alguien bloqueó a la otra persona del acompañamiento.
+ * Trae quién reportó, a quién, el texto o la URL protegida del audio, y si el
+ * contenido sigue disponible (deja de estarlo cuando ya se retiró).
  */
 export async function listarReportes(estado = "pendiente") {
   const reportes = await prisma.reporteAudio.findMany({
@@ -543,8 +545,10 @@ export async function listarReportes(estado = "pendiente") {
       reporteResueltoAt: true,
       createdAt: true,
       reportante: { select: SELECT_PERSONA },
+      reportado: { select: SELECT_PERSONA },
       mensaje: {
         select: {
+          mensajeTexto: true,
           mensajeAudioDuracion: true,
           mensajeAudioArchivo: true,
           mensajeModeradoAt: true,
@@ -564,19 +568,28 @@ export async function listarReportes(estado = "pendiente") {
 
   return reportes.map((r) => {
     const esMensaje = r.reporteOrigen === "mensaje";
-    const autor = esMensaje ? r.mensaje?.emisor : r.viaje?.deportista;
+    const esBloqueo = r.reporteOrigen === "bloqueo";
+    // La duración queda aunque se retire el audio: es lo que distingue voz de texto.
+    const esTexto = esMensaje && !r.mensaje?.mensajeAudioDuracion;
+    const autor =
+      r.reportado ?? (esMensaje ? r.mensaje?.emisor : esBloqueo ? null : r.viaje?.deportista);
     const duracion = esMensaje
       ? r.mensaje?.mensajeAudioDuracion
       : r.viaje?.viajeComentarioAudioDuracion;
-    const disponible = esMensaje
-      ? !!r.mensaje?.mensajeAudioArchivo
-      : !!r.viaje?.viajeComentarioAudio;
+    const disponible = esBloqueo
+      ? false
+      : esTexto
+        ? !r.mensaje?.mensajeModeradoAt
+        : esMensaje
+          ? !!r.mensaje?.mensajeAudioArchivo
+          : !!r.viaje?.viajeComentarioAudio;
     const moderadoAt = esMensaje
       ? r.mensaje?.mensajeModeradoAt
       : r.viaje?.viajeComentarioModeradoAt;
     // URL del endpoint protegido que el panel usa (con Bearer) para oír el audio.
-    const audioUrl =
-      esMensaje && r.reporteViajeId && r.reporteMensajeId
+    const audioUrl = esBloqueo || esTexto
+      ? null
+      : esMensaje && r.reporteViajeId && r.reporteMensajeId
         ? `/viajes/${r.reporteViajeId}/mensajes/${r.reporteMensajeId}/audio`
         : r.reporteViajeId
           ? `/viajes/${r.reporteViajeId}/comentario-voz`
@@ -585,6 +598,9 @@ export async function listarReportes(estado = "pendiente") {
     return {
       reporteId: r.reporteId,
       origen: r.reporteOrigen,
+      // voz | texto | solicitud | bloqueo: qué mostrar y qué acciones ofrecer.
+      tipo: esBloqueo ? "bloqueo" : esTexto ? "texto" : esMensaje ? "voz" : "solicitud",
+      texto: esTexto ? (r.mensaje?.mensajeTexto ?? null) : null,
       estado: r.reporteEstado,
       motivo: r.reporteMotivo,
       resolucion: r.reporteResolucion,
@@ -602,8 +618,9 @@ export async function listarReportes(estado = "pendiente") {
 }
 
 /**
- * Resuelve un reporte pendiente. "desestimar" solo marca este reporte;
- * "retirar" borra el binario del audio, sella el origen (mensaje o viaje) para
+ * Resuelve un reporte pendiente. "desestimar" solo marca este reporte (en un
+ * bloqueo, que ya se revisó); "retirar" quita el contenido: borra el binario
+ * del audio si lo hay, sella el origen (mensaje o viaje) para
  * que la app muestre "audio retirado" y cierra de paso los demás reportes
  * pendientes sobre ese mismo audio.
  */
@@ -625,6 +642,11 @@ export async function resolverReporte(
   if (!reporte) throw AppError.notFound("Reporte no encontrado");
   if (reporte.reporteEstado !== "pendiente") {
     throw AppError.conflict("Este reporte ya fue resuelto");
+  }
+  if (reporte.reporteOrigen === "bloqueo" && accion === "retirar") {
+    throw AppError.badRequest(
+      "Un bloqueo no tiene contenido que retirar. Márcalo como revisado y, si corresponde, desactiva la cuenta desde Usuarios.",
+    );
   }
 
   const ahora = new Date();
@@ -651,6 +673,8 @@ export async function resolverReporte(
       select: { mensajeAudioArchivo: true },
     });
     await prisma.$transaction([
+      // Si era de texto, el texto queda en la base para el equipo; la app deja
+      // de recibirlo en cuanto se sella mensajeModeradoAt.
       prisma.mensaje.update({
         where: { mensajeId },
         data: { mensajeAudioArchivo: null, mensajeModeradoAt: ahora, modifiedBy: adminId },

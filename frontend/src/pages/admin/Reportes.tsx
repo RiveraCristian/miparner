@@ -1,13 +1,19 @@
 /**
- * Cola de reportes de audio inapropiado.
+ * Cola de moderación: reportes y bloqueos.
  *
- * Los usuarios denuncian un mensaje de voz del chat o la nota de voz de una
- * solicitud. El equipo revisa aquí: escucha el audio (binario protegido por
- * Bearer, se pide con apiBlobUrl) y decide "retirar" el audio (se borra y la
- * app muestra "audio retirado") o "desestimar" el reporte.
+ * Llegan aquí tres cosas:
+ *  · Un mensaje del chat reportado, de texto o de voz.
+ *  · La nota de voz de una solicitud reportada.
+ *  · Un bloqueo: alguien cortó el contacto con la otra persona del
+ *    acompañamiento. No hay contenido que retirar, pero el equipo debe mirar
+ *    qué pasó y, si corresponde, desactivar la cuenta desde Usuarios.
+ *
+ * Para el contenido, el equipo lo lee o lo escucha (el audio es un binario
+ * protegido por Bearer, se pide con apiBlobUrl) y decide "retirar" (la app
+ * muestra que se retiró) o "desestimar" el reporte.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Flag, Play, VolumeX } from "lucide-react";
+import { Ban, Flag, Play, VolumeX } from "lucide-react";
 import { api, apiBlobUrl } from "../../lib/api";
 import { useFetch } from "../../lib/useFetch";
 import { useToast } from "../../lib/toast";
@@ -22,7 +28,9 @@ interface Persona {
 
 interface ReporteRow {
   reporteId: number;
-  origen: "mensaje" | "solicitud";
+  origen: "mensaje" | "solicitud" | "bloqueo";
+  tipo: "voz" | "texto" | "solicitud" | "bloqueo";
+  texto: string | null;
   estado: string;
   motivo: string | null;
   resolucion: string | null;
@@ -56,6 +64,13 @@ const mmss = (secs: number | null) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
+const TITULO_TIPO: Record<ReporteRow["tipo"], string> = {
+  voz: "Mensaje de voz del chat",
+  texto: "Mensaje de texto del chat",
+  solicitud: "Nota de voz de la solicitud",
+  bloqueo: "Bloqueo de usuario",
+};
+
 const fecha = (iso: string) =>
   new Date(iso).toLocaleString("es-CL", {
     day: "2-digit",
@@ -70,15 +85,18 @@ export function Reportes() {
   const [ocupado, setOcupado] = useState<number | null>(null);
   const toast = useToast();
 
-  async function resolver(id: number, accion: "retirar" | "desestimar") {
+  async function resolver(r: ReporteRow, accion: "retirar" | "desestimar") {
+    const id = r.reporteId;
     setOcupado(id);
     try {
       await api(`/admin/reportes/${id}`, { method: "PATCH", body: { accion } });
       reload();
       toast.exito(
         accion === "retirar"
-          ? `Audio del reporte #${id} retirado.`
-          : `Reporte #${id} desestimado.`,
+          ? `${r.tipo === "texto" ? "Mensaje" : "Audio"} del reporte #${id} retirado.`
+          : r.tipo === "bloqueo"
+            ? `Bloqueo #${id} marcado como revisado.`
+            : `Reporte #${id} desestimado.`,
       );
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "No se pudo resolver el reporte.");
@@ -96,7 +114,7 @@ export function Reportes() {
     <>
       <PageHeader
         eyebrow="Moderación"
-        title="Reportes de audio"
+        title="Reportes y bloqueos"
         subtitle={
           filtro === "pendiente"
             ? `${filas.length} ${filas.length === 1 ? "reporte por revisar" : "reportes por revisar"}`
@@ -125,7 +143,7 @@ export function Reportes() {
             titulo={filtro === "pendiente" ? "No hay reportes por revisar" : "Sin reportes en este estado"}
             detalle={
               filtro === "pendiente"
-                ? "Cuando alguien denuncie un audio por lenguaje inapropiado, aparecerá aquí para que lo revises."
+                ? "Cuando alguien reporte un mensaje o bloquee a otra persona, aparecerá aquí para que lo revises."
                 : "Prueba con otro filtro para ver los reportes ya resueltos."
             }
           />
@@ -138,7 +156,7 @@ export function Reportes() {
                 <div>
                   <span className="reporte__id">Reporte #{r.reporteId}</span>
                   <span className="reporte__origen">
-                    {r.origen === "mensaje" ? "Mensaje de voz del chat" : "Nota de voz de la solicitud"}
+                    {TITULO_TIPO[r.tipo] ?? r.origen}
                     {r.viajeId ? ` · Acompañamiento #${r.viajeId}` : ""}
                   </span>
                 </div>
@@ -147,45 +165,69 @@ export function Reportes() {
 
               <dl className="reporte__datos">
                 <div>
-                  <dt>Audio de</dt>
+                  <dt>{r.tipo === "bloqueo" ? "Persona bloqueada" : "Autor"}</dt>
                   <dd>{r.autor ? r.autor.usuarioNombre : <span className="tenue">Desconocido</span>}</dd>
                 </div>
                 <div>
-                  <dt>Reportado por</dt>
+                  <dt>{r.tipo === "bloqueo" ? "Bloqueada por" : "Reportado por"}</dt>
                   <dd>{r.reportante.usuarioNombre}</dd>
                 </div>
                 <div>
                   <dt>Fecha</dt>
                   <dd className="sutil">{fecha(r.createdAt)}</dd>
                 </div>
-                <div>
-                  <dt>Duración</dt>
-                  <dd className="sutil">{r.duracion ? mmss(r.duracion) : "—"}</dd>
-                </div>
+                {r.tipo === "voz" || r.tipo === "solicitud" ? (
+                  <div>
+                    <dt>Duración</dt>
+                    <dd className="sutil">{r.duracion ? mmss(r.duracion) : "—"}</dd>
+                  </div>
+                ) : null}
               </dl>
 
               {r.motivo ? <p className="reporte__motivo">“{r.motivo}”</p> : null}
 
-              <ReproductorAudio url={r.audioUrl} disponible={r.audioDisponible} />
+              {r.tipo === "texto" ? (
+                <blockquote className="reporte__texto">{r.texto ?? "—"}</blockquote>
+              ) : r.tipo === "bloqueo" ? (
+                <p className="reporte__bloqueo">
+                  <Ban size={16} aria-hidden="true" />
+                  Ya no pueden escribirse ni coincidir. Revisa el acompañamiento y, si corresponde,
+                  desactiva la cuenta desde Usuarios.
+                </p>
+              ) : (
+                <ReproductorAudio url={r.audioUrl} disponible={r.audioDisponible} />
+              )}
 
               {r.resolucion ? <p className="tenue reporte__resolucion">Nota: {r.resolucion}</p> : null}
 
               {r.estado === "pendiente" ? (
                 <div className="reporte__acciones">
-                  <button
-                    className="btn btn-primario btn-sm"
-                    disabled={ocupado === r.reporteId}
-                    onClick={() => resolver(r.reporteId, "retirar")}
-                  >
-                    Retirar audio
-                  </button>
-                  <button
-                    className="btn btn-fantasma btn-sm"
-                    disabled={ocupado === r.reporteId}
-                    onClick={() => resolver(r.reporteId, "desestimar")}
-                  >
-                    Desestimar
-                  </button>
+                  {r.tipo === "bloqueo" ? (
+                    <button
+                      className="btn btn-primario btn-sm"
+                      disabled={ocupado === r.reporteId}
+                      onClick={() => resolver(r, "desestimar")}
+                    >
+                      Marcar como revisado
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        className="btn btn-primario btn-sm"
+                        disabled={ocupado === r.reporteId}
+                        onClick={() => resolver(r, "retirar")}
+                      >
+                        {r.tipo === "texto" ? "Retirar mensaje" : "Retirar audio"}
+                      </button>
+                      <button
+                        className="btn btn-fantasma btn-sm"
+                        disabled={ocupado === r.reporteId}
+                        onClick={() => resolver(r, "desestimar")}
+                      >
+                        Desestimar
+                      </button>
+                    </>
+                  )}
                 </div>
               ) : (
                 <p className="tenue" style={{ margin: 0 }}>
@@ -204,6 +246,8 @@ export function Reportes() {
         .reporte__cab{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
         .reporte__id{display:block;font-weight:700}
         .reporte__origen{display:block;font-size:14px;color:var(--muted)}
+        .reporte__texto{margin:0;padding:12px 14px;border-left:3px solid var(--line, #e5e7eb);background:var(--surface-2, #f7f7f8);border-radius:8px;white-space:pre-wrap}
+        .reporte__bloqueo{display:flex;align-items:center;gap:8px;margin:0;color:var(--muted)}
         .reporte__datos{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px 20px;margin:0}
         .reporte__datos dt{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
         .reporte__datos dd{margin:2px 0 0;font-weight:600}

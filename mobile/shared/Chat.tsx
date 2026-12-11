@@ -26,7 +26,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Check, Flag, MessageSquare, Mic, Pause, Play, SendHorizontal, VolumeX, X } from "lucide-react-native";
+import { Ban, Check, Flag, MessageSquare, Mic, Pause, Play, SendHorizontal, VolumeX, X } from "lucide-react-native";
 import AudioRecorderPlayer, {
   AudioEncoderAndroidType,
   AVEncodingOption,
@@ -42,6 +42,7 @@ import { Estado, Vacio } from "./ui";
 import { mensajeFalloGrabacion, pedirPermisoMic } from "./voz";
 import type { Conversacion, Mensaje } from "./types";
 import { iniciales } from "./nombres";
+import { anunciar } from "./anuncios";
 
 const hora = (iso: string) =>
   new Date(iso).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" });
@@ -97,7 +98,7 @@ export function Chat({ viajeId, yoId }: { viajeId: number; yoId: number }) {
   const grabandoRef = useRef(false);
   const [subiendoVoz, setSubiendoVoz] = useState(false);
 
-  // Audios que este usuario ya reportó en esta sesión (para deshabilitar el botón).
+  // Mensajes que este usuario ya reportó en esta sesión (para deshabilitar el botón).
   const [reportados, setReportados] = useState<Set<number>>(new Set());
 
   // Reproducción: qué mensaje suena ahora y por dónde va.
@@ -168,6 +169,7 @@ export function Chat({ viajeId, yoId }: { viajeId: number; yoId: number }) {
   );
 
   const sinContraparte = conv !== null && conv.contraparte === null;
+  const bloqueada = !!conv?.bloqueada;
 
   async function enviar() {
     const limpio = texto.trim();
@@ -325,12 +327,13 @@ export function Chat({ viajeId, yoId }: { viajeId: number; yoId: number }) {
 
   // --- Reporte ---------------------------------------------------------------
 
-  /** Denuncia un audio recibido por lenguaje inapropiado (lo revisa el equipo). */
-  function reportarVoz(m: Mensaje) {
+  /** Denuncia un mensaje recibido, de texto o de voz (lo revisa el equipo). */
+  function reportarMensaje(m: Mensaje) {
     if (reportados.has(m.mensajeId)) return;
+    const esVoz = !!m.mensajeAudioDuracion;
     Alert.alert(
-      "Reportar audio",
-      "¿Reportar este audio por lenguaje inapropiado? El equipo de Miparner lo revisará.",
+      esVoz ? "Reportar audio" : "Reportar mensaje",
+      `¿Reportar este ${esVoz ? "audio" : "mensaje"} por contenido inapropiado? El equipo de Miparner lo revisará. Si además no quieres seguir en contacto con esta persona, puedes bloquearla desde el botón de arriba.`,
       [
         { text: "Cancelar", style: "cancel" },
         {
@@ -340,11 +343,12 @@ export function Chat({ viajeId, yoId }: { viajeId: number; yoId: number }) {
             try {
               await api(`/viajes/${viajeId}/mensajes/${m.mensajeId}/reportar`, {
                 method: "POST",
-                body: { motivo: "lenguaje inapropiado" },
+                body: { motivo: "contenido inapropiado" },
               });
               setReportados((s) => new Set(s).add(m.mensajeId));
+              void anunciar("Reporte enviado. El equipo de Miparner lo revisará.");
             } catch (e) {
-              setError(e instanceof Error ? e.message : "No se pudo reportar el audio");
+              setError(e instanceof Error ? e.message : "No se pudo enviar el reporte");
             }
           },
         },
@@ -352,7 +356,70 @@ export function Chat({ viajeId, yoId }: { viajeId: number; yoId: number }) {
     );
   }
 
-  const puedeEnviarTexto = texto.trim().length > 0 && !enviando && !sinContraparte;
+  // --- Bloqueo ---------------------------------------------------------------
+
+  /**
+   * Corta el contacto con la otra persona: no pueden escribirse ni volver a
+   * coincidir, y si el acompañamiento sigue activo se cancela. El equipo
+   * recibe un aviso para revisar lo ocurrido.
+   */
+  function bloquear() {
+    const nombre = conv?.contraparte?.nombre;
+    if (!nombre || bloqueada) return;
+    Alert.alert(
+      `¿Bloquear a ${nombre}?`,
+      "No podrán escribirse ni volverán a coincidir en un acompañamiento. Si este acompañamiento sigue en curso, se cancelará. El equipo de Miparner revisará lo ocurrido.",
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Bloquear",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await api(`/viajes/${viajeId}/mensajes/bloquear`, {
+                method: "POST",
+                body: { motivo: "bloqueado desde el chat" },
+              });
+              const c = await api<Conversacion>(`/viajes/${viajeId}/mensajes`);
+              setConv(c);
+              setTexto("");
+              void anunciar(`Bloqueaste a ${nombre}.`);
+            } catch (e) {
+              setError(e instanceof Error ? e.message : "No se pudo bloquear");
+            }
+          },
+        },
+      ],
+    );
+  }
+
+  /** Deshace el bloqueo propio. El acompañamiento cancelado no se reabre. */
+  function desbloquear() {
+    const nombre = conv?.contraparte?.nombre ?? "esta persona";
+    Alert.alert(
+      `¿Desbloquear a ${nombre}?`,
+      "Podrán volver a escribirse en este acompañamiento y coincidir en otros.",
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Desbloquear",
+          onPress: async () => {
+            try {
+              await api(`/viajes/${viajeId}/mensajes/bloquear`, { method: "DELETE" });
+              const c = await api<Conversacion>(`/viajes/${viajeId}/mensajes`);
+              setConv(c);
+              alFinal();
+              void anunciar(`Desbloqueaste a ${nombre}.`);
+            } catch (e) {
+              setError(e instanceof Error ? e.message : "No se pudo desbloquear");
+            }
+          },
+        },
+      ],
+    );
+  }
+
+  const puedeEnviarTexto = texto.trim().length > 0 && !enviando && !sinContraparte && !bloqueada;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["bottom"]}>
@@ -403,6 +470,18 @@ export function Chat({ viajeId, yoId }: { viajeId: number; yoId: number }) {
             </Text>
           </View>
           {conv ? <Estado text={conv.estado.replace(/_/g, " ")} tipo="indigo" /> : null}
+          {conv?.contraparte && !bloqueada ? (
+            <Pressable
+              onPress={bloquear}
+              accessibilityRole="button"
+              accessibilityLabel={`Bloquear a ${conv.contraparte.nombre}`}
+              accessibilityHint="Corta el contacto y avisa al equipo de Miparner"
+              hitSlop={8}
+              style={({ pressed }) => [estilos.bloquear, pressed && { backgroundColor: colors.surface2 }]}
+            >
+              <Ban size={20} color={colors.coral} />
+            </Pressable>
+          ) : null}
         </View>
 
         {error ? (
@@ -444,14 +523,34 @@ export function Chat({ viajeId, yoId }: { viajeId: number; yoId: number }) {
                 posMs={vozPos}
                 durMs={vozDur}
                 onReproducir={reproducirVoz}
-                onReportar={reportarVoz}
+                onReportar={reportarMensaje}
                 reportado={reportados.has(item.mensajeId)}
               />
             )}
           />
         )}
 
-        {grabando ? (
+        {bloqueada ? (
+          <View style={estilos.avisoBloqueo}>
+            <Ban size={18} color={colors.ink3} />
+            <Text style={[font.muted, { flex: 1 }]}>
+              {conv?.bloqueadaPorMi
+                ? `Bloqueaste a ${conv.contraparte?.nombre ?? "esta persona"}. No podrán escribirse ni volverán a coincidir en un acompañamiento.`
+                : "Esta conversación ya no está disponible."}
+            </Text>
+            {conv?.bloqueadaPorMi ? (
+              <Pressable
+                onPress={desbloquear}
+                accessibilityRole="button"
+                accessibilityLabel={`Desbloquear a ${conv.contraparte?.nombre ?? "esta persona"}`}
+                hitSlop={8}
+                style={estilos.desbloquear}
+              >
+                <Text style={[font.body, { color: colors.indigo, fontFamily: fuente.fuerte }]}>Desbloquear</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : grabando ? (
           <View style={estilos.barra}>
             <Pressable
               onPress={cancelarGrabacion}
@@ -566,9 +665,10 @@ function Burbuja({
   reportado: boolean;
 }) {
   const retirado = !!mensaje.mensajeModeradoAt;
-  const esVoz = !!mensaje.mensajeAudioArchivo;
-  // El botón de reporte solo en audios recibidos y aún disponibles.
-  const puedeReportar = !mio && esVoz && !retirado;
+  // La duración queda aunque el audio se retire: distingue voz de texto.
+  const esVoz = !!mensaje.mensajeAudioDuracion || !!mensaje.mensajeAudioArchivo;
+  // Todo lo recibido se puede reportar, mientras no esté retirado.
+  const puedeReportar = !mio && !retirado;
   return (
     <View style={[estilos.fila, { justifyContent: mio ? "flex-end" : "flex-start" }]}>
       <View style={[estilos.burbuja, mio ? estilos.burbujaMia : estilos.burbujaSuya]}>
@@ -576,7 +676,7 @@ function Burbuja({
           <View style={estilos.retirado}>
             <VolumeX size={18} color={mio ? colors.lav200 : colors.ink3} />
             <Text style={[font.body, { fontStyle: "italic" }, mio ? { color: colors.lav200 } : { color: colors.ink3 }]}>
-              Audio retirado por moderación
+              {esVoz ? "Audio retirado por moderación" : "Mensaje retirado por moderación"}
             </Text>
           </View>
         ) : esVoz ? (
@@ -598,7 +698,11 @@ function Burbuja({
             onPress={() => onReportar(mensaje)}
             disabled={reportado}
             accessibilityRole="button"
-            accessibilityLabel={reportado ? "Audio reportado" : "Reportar este audio por lenguaje inapropiado"}
+            accessibilityLabel={
+              reportado
+                ? esVoz ? "Audio reportado" : "Mensaje reportado"
+                : `Reportar este ${esVoz ? "audio" : "mensaje"} por contenido inapropiado`
+            }
             style={estilos.reportar}
           >
             <Flag size={13} color={reportado ? colors.ink3 : colors.coral} />
@@ -674,6 +778,28 @@ function Voz({
 }
 
 const estilos = StyleSheet.create({
+  bloquear: {
+    width: TOQUE_MIN,
+    height: TOQUE_MIN,
+    borderRadius: TOQUE_MIN / 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  desbloquear: {
+    minHeight: TOQUE_MIN,
+    justifyContent: "center",
+    paddingHorizontal: 4,
+  },
+  avisoBloqueo: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.line2,
+  },
   cabecera: {
     flexDirection: "row",
     alignItems: "center",

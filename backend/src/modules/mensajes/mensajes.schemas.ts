@@ -19,8 +19,8 @@ export const audioParamSchema = z.object({
   mensajeId: z.coerce.number().int().positive(),
 });
 
-// Reporte de un audio inapropiado. El motivo es opcional (la app manda un
-// texto por defecto, pero el usuario podría no escribir nada).
+// Reporte de un mensaje inapropiado, o motivo de un bloqueo. El motivo es
+// opcional (la app manda un texto por defecto, pero podría no venir nada).
 export const reportarVozSchema = z.object({
   motivo: z.string().trim().max(500).optional(),
 });

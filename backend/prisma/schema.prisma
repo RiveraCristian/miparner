@@ -64,6 +64,9 @@ model Usuario {
   consentimientos      UsuarioConsentimiento[]
   esperaContactados    ListaEspera[]           @relation("EsperaContactadoPor")
   reportesAudio        ReporteAudio[]          @relation("ReporteReportante")
+  reportesRecibidos    ReporteAudio[]          @relation("ReporteReportado")
+  bloqueosHechos       Bloqueo[]               @relation("BloqueoAutor")
+  bloqueosRecibidos    Bloqueo[]               @relation("BloqueoBloqueado")
   planes               PlanEntrenamiento[]
 
   @@index([usuarioEstadoValidacion])
@@ -142,38 +145,38 @@ model VoluntarioPerfil {
 // Viajes (entidad crítica) — soft delete
 // ============================================================
 model Viaje {
-  viajeId             Int                                   @id @default(autoincrement()) @map("viaje_id")
-  viajeDeportistaId   Int                                   @map("viaje_deportista_id")
-  viajeVoluntarioId   Int?                                  @map("viaje_voluntario_id")
-  viajeEstado         String                                @default("solicitado") @map("viaje_estado") @db.VarChar(30)
+  viajeId                      Int                                   @id @default(autoincrement()) @map("viaje_id")
+  viajeDeportistaId            Int                                   @map("viaje_deportista_id")
+  viajeVoluntarioId            Int?                                  @map("viaje_voluntario_id")
+  viajeEstado                  String                                @default("solicitado") @map("viaje_estado") @db.VarChar(30)
   // solicitado | asignado | en_camino | en_accion | finalizado | cancelado
-  viajeOrigen         Unsupported("geography(Point, 4326)") @map("viaje_origen")
-  viajeDestino        Unsupported("geography(Point, 4326)") @map("viaje_destino")
-  viajeOrigenTexto    String?                               @map("viaje_origen_texto") @db.VarChar(255)
-  viajeDestinoTexto   String?                               @map("viaje_destino_texto") @db.VarChar(255)
+  viajeOrigen                  Unsupported("geography(Point, 4326)") @map("viaje_origen")
+  viajeDestino                 Unsupported("geography(Point, 4326)") @map("viaje_destino")
+  viajeOrigenTexto             String?                               @map("viaje_origen_texto") @db.VarChar(255)
+  viajeDestinoTexto            String?                               @map("viaje_destino_texto") @db.VarChar(255)
   // Calle, comuna y región del destino, aparte del nombre. Sin esto, los
   // destinos frecuentes del inicio no tienen cómo decir cuál "Estadio" es.
-  viajeDestinoDireccion String?                             @map("viaje_destino_direccion") @db.VarChar(255)
-  viajeNecesidades    Json                                  @default("[]") @map("viaje_necesidades")
+  viajeDestinoDireccion        String?                               @map("viaje_destino_direccion") @db.VarChar(255)
+  viajeNecesidades             Json                                  @default("[]") @map("viaje_necesidades")
   // Lo que el deportista escribe con sus palabras al pedir el acompañamiento.
-  viajeComentario     String?                               @map("viaje_comentario") @db.VarChar(1000)
+  viajeComentario              String?                               @map("viaje_comentario") @db.VarChar(1000)
   // Nota de voz opcional de la solicitud: el deportista puede contar lo que
   // necesita grabándolo en vez de (o además de) escribirlo. El binario vive en
   // disco como los documentos; aquí el nombre, la duración en segundos y el mime.
-  viajeComentarioAudio         String?                        @map("viaje_comentario_audio") @db.VarChar(255)
-  viajeComentarioAudioDuracion Int?                           @map("viaje_comentario_audio_duracion")
-  viajeComentarioAudioMime     String?                        @map("viaje_comentario_audio_mime") @db.VarChar(60)
+  viajeComentarioAudio         String?                               @map("viaje_comentario_audio") @db.VarChar(255)
+  viajeComentarioAudioDuracion Int?                                  @map("viaje_comentario_audio_duracion")
+  viajeComentarioAudioMime     String?                               @map("viaje_comentario_audio_mime") @db.VarChar(60)
   // Cuándo un admin retiró la nota de voz por moderación (lenguaje inapropiado).
   // Al retirarla se borra el binario y se anulan los campos de audio de arriba.
-  viajeComentarioModeradoAt    DateTime?                      @map("viaje_comentario_moderado_at")
+  viajeComentarioModeradoAt    DateTime?                             @map("viaje_comentario_moderado_at")
   // Cuándo lo quiere la persona. NULL = lo antes posible, que es como
   // funcionaba todo antes de que existiera la programación.
-  viajeProgramadoAt   DateTime?                             @map("viaje_programado_at")
-  viajeDuracionEstMin Int?                                  @map("viaje_duracion_est_min")
-  viajeRutaSnapshot   Json?                                 @map("viaje_ruta_snapshot")
-  viajeSolicitadoAt   DateTime                              @default(now()) @map("viaje_solicitado_at")
-  viajeInicioAt       DateTime?                             @map("viaje_inicio_at")
-  viajeFinAt          DateTime?                             @map("viaje_fin_at")
+  viajeProgramadoAt            DateTime?                             @map("viaje_programado_at")
+  viajeDuracionEstMin          Int?                                  @map("viaje_duracion_est_min")
+  viajeRutaSnapshot            Json?                                 @map("viaje_ruta_snapshot")
+  viajeSolicitadoAt            DateTime                              @default(now()) @map("viaje_solicitado_at")
+  viajeInicioAt                DateTime?                             @map("viaje_inicio_at")
+  viajeFinAt                   DateTime?                             @map("viaje_fin_at")
 
   createdBy  Int       @map("created_by")
   createdAt  DateTime  @default(now()) @map("created_at")
@@ -189,6 +192,7 @@ model Viaje {
   panicos    PanicoAlerta[]
   mensajes   Mensaje[]
   reportes   ReporteAudio[]
+  bloqueos   Bloqueo[]
 
   @@index([viajeEstado])
   @@index([viajeProgramadoAt])
@@ -399,10 +403,10 @@ model UsuarioDocumento {
 // Mensajería — conversación acotada a un acompañamiento
 // ============================================================
 model Mensaje {
-  mensajeId         Int       @id @default(autoincrement()) @map("mensaje_id")
-  mensajeViajeId    Int       @map("mensaje_viaje_id")
-  mensajeEmisorId   Int       @map("mensaje_emisor_id")
-  mensajeReceptorId Int       @map("mensaje_receptor_id")
+  mensajeId            Int       @id @default(autoincrement()) @map("mensaje_id")
+  mensajeViajeId       Int       @map("mensaje_viaje_id")
+  mensajeEmisorId      Int       @map("mensaje_emisor_id")
+  mensajeReceptorId    Int       @map("mensaje_receptor_id")
   // Un mensaje es de texto O de voz. El texto deja de ser obligatorio; cuando
   // es de voz, el binario vive en disco (como los documentos) y aquí queda su
   // nombre, la duración en segundos y el mime real para servirlo.
@@ -421,9 +425,9 @@ model Mensaje {
   modifiedBy Int?     @map("modified_by")
   modifiedAt DateTime @default(now()) @map("modified_at")
 
-  viaje    Viaje   @relation(fields: [mensajeViajeId], references: [viajeId])
-  emisor   Usuario @relation("MensajeEmisor", fields: [mensajeEmisorId], references: [usuarioId])
-  receptor Usuario @relation("MensajeReceptor", fields: [mensajeReceptorId], references: [usuarioId])
+  viaje    Viaje          @relation(fields: [mensajeViajeId], references: [viajeId])
+  emisor   Usuario        @relation("MensajeEmisor", fields: [mensajeEmisorId], references: [usuarioId])
+  receptor Usuario        @relation("MensajeReceptor", fields: [mensajeReceptorId], references: [usuarioId])
   reportes ReporteAudio[]
 
   @@index([mensajeViajeId, mensajeId])
@@ -573,16 +577,18 @@ model AuditLog {
 // "retirar" el audio (borra el binario y marca el mensaje/viaje) o
 // "desestimar" el reporte.
 model ReporteAudio {
-  reporteId          Int       @id @default(autoincrement()) @map("reporte_id")
-  reporteOrigen      String    @map("reporte_origen") @db.VarChar(20) // mensaje | solicitud
-  reporteMensajeId   Int?      @map("reporte_mensaje_id")
-  reporteViajeId     Int?      @map("reporte_viaje_id")
-  reporteReportanteId Int      @map("reporte_reportante_id")
-  reporteMotivo      String?   @map("reporte_motivo") @db.VarChar(500)
-  reporteEstado      String    @default("pendiente") @map("reporte_estado") @db.VarChar(20) // pendiente | retirado | desestimado
-  reporteResolucion  String?   @map("reporte_resolucion") @db.VarChar(500)
-  reporteResueltoPor Int?      @map("reporte_resuelto_por")
-  reporteResueltoAt  DateTime? @map("reporte_resuelto_at")
+  reporteId           Int       @id @default(autoincrement()) @map("reporte_id")
+  reporteOrigen       String    @map("reporte_origen") @db.VarChar(20) // mensaje | solicitud | bloqueo
+  reporteMensajeId    Int?      @map("reporte_mensaje_id")
+  reporteViajeId      Int?      @map("reporte_viaje_id")
+  reporteReportanteId Int       @map("reporte_reportante_id")
+  // A quién se reporta: autor del mensaje o de la solicitud, o la persona bloqueada.
+  reporteReportadoId  Int?      @map("reporte_reportado_id")
+  reporteMotivo       String?   @map("reporte_motivo") @db.VarChar(500)
+  reporteEstado       String    @default("pendiente") @map("reporte_estado") @db.VarChar(20) // pendiente | retirado | desestimado
+  reporteResolucion   String?   @map("reporte_resolucion") @db.VarChar(500)
+  reporteResueltoPor  Int?      @map("reporte_resuelto_por")
+  reporteResueltoAt   DateTime? @map("reporte_resuelto_at")
 
   createdBy  Int      @map("created_by")
   createdAt  DateTime @default(now()) @map("created_at")
@@ -592,9 +598,33 @@ model ReporteAudio {
   mensaje    Mensaje? @relation(fields: [reporteMensajeId], references: [mensajeId])
   viaje      Viaje?   @relation(fields: [reporteViajeId], references: [viajeId])
   reportante Usuario  @relation("ReporteReportante", fields: [reporteReportanteId], references: [usuarioId])
+  reportado  Usuario? @relation("ReporteReportado", fields: [reporteReportadoId], references: [usuarioId])
 
   @@index([reporteEstado])
   @@index([reporteMensajeId])
   @@index([reporteViajeId])
   @@map("reportes_audio")
+}
+
+/// Una persona bloquea a otra. Vale en las dos direcciones: no vuelven a
+/// escribirse ni a coincidir en un acompañamiento.
+model Bloqueo {
+  bloqueoId          Int     @id @default(autoincrement()) @map("bloqueo_id")
+  bloqueoUsuarioId   Int     @map("bloqueo_usuario_id")
+  bloqueoBloqueadoId Int     @map("bloqueo_bloqueado_id")
+  bloqueoViajeId     Int?    @map("bloqueo_viaje_id")
+  bloqueoMotivo      String? @map("bloqueo_motivo") @db.VarChar(500)
+
+  createdBy  Int      @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+  modifiedBy Int?     @map("modified_by")
+  modifiedAt DateTime @default(now()) @map("modified_at")
+
+  autor     Usuario @relation("BloqueoAutor", fields: [bloqueoUsuarioId], references: [usuarioId])
+  bloqueado Usuario @relation("BloqueoBloqueado", fields: [bloqueoBloqueadoId], references: [usuarioId])
+  viaje     Viaje?  @relation(fields: [bloqueoViajeId], references: [viajeId])
+
+  @@unique([bloqueoUsuarioId, bloqueoBloqueadoId], map: "bloqueos_usuario_bloqueado_key")
+  @@index([bloqueoBloqueadoId])
+  @@map("bloqueos")
 }

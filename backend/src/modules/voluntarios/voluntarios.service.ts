@@ -71,6 +71,11 @@ export async function solicitudesCercanas(usuarioId: number, radio: number) {
        AND v.viaje_voluntario_id IS NULL
        AND vp.voluntario_ubicacion IS NOT NULL
        AND ST_DWithin(v.viaje_origen, vp.voluntario_ubicacion, ${radio})
+       -- Con un bloqueo de por medio, en cualquier dirección, no se ofrece.
+       AND NOT EXISTS (
+             SELECT 1 FROM bloqueos b
+              WHERE (b.bloqueo_usuario_id = ${usuarioId} AND b.bloqueo_bloqueado_id = v.viaje_deportista_id)
+                 OR (b.bloqueo_usuario_id = v.viaje_deportista_id AND b.bloqueo_bloqueado_id = ${usuarioId}))
      ORDER BY COALESCE(v.viaje_programado_at, v.viaje_solicitado_at) ASC,
               "distancia_m" ASC
      LIMIT 20`;

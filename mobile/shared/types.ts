@@ -164,8 +164,8 @@ export interface Mensaje {
   mensajeAudioArchivo: string | null;
   mensajeAudioDuracion: number | null;
   mensajeAudioMime: string | null;
-  // Sello de cuándo un admin retiró el audio por moderación. Si viene, la
-  // burbuja muestra "audio retirado" en vez del reproductor.
+  // Sello de cuándo el equipo retiró el mensaje por moderación. Si viene, la
+  // burbuja muestra el aviso en vez del texto o del reproductor.
   mensajeModeradoAt: string | null;
   mensajeLeidoAt: string | null;
   createdAt: string;
@@ -176,6 +176,10 @@ export interface Conversacion {
   estado: string;
   /** Con quién se habla. Nulo mientras no hay voluntario asignado. */
   contraparte: { usuarioId: number; nombre: string; rol: string } | null;
+  /** Hay un bloqueo entre los dos: ya no se puede escribir. */
+  bloqueada?: boolean;
+  /** El bloqueo lo hizo quien mira (si no, no se le dice quién bloqueó). */
+  bloqueadaPorMi?: boolean;
   mensajes: Mensaje[];
 }
 

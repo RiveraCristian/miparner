@@ -378,6 +378,10 @@ export async function candidatos(viajeId: number, actor: Actor, radio: number) {
         ON u.usuario_id = vp.voluntario_usuario_id AND u.usuario_activo = true
      WHERE v.viaje_id = ${viajeId}
        AND ST_DWithin(vp.voluntario_ubicacion, v.viaje_origen, ${radio})
+       AND NOT EXISTS (
+             SELECT 1 FROM bloqueos b
+              WHERE (b.bloqueo_usuario_id = vp.voluntario_usuario_id AND b.bloqueo_bloqueado_id = v.viaje_deportista_id)
+                 OR (b.bloqueo_usuario_id = v.viaje_deportista_id AND b.bloqueo_bloqueado_id = vp.voluntario_usuario_id))
      ORDER BY "distanciaM" ASC
      LIMIT 10`;
 }
@@ -388,6 +392,18 @@ export async function aceptar(viajeId: number, voluntarioId: number) {
   if (fila.viaje_estado !== "solicitado" || fila.viaje_voluntario_id) {
     throw AppError.conflict("El viaje ya no está disponible");
   }
+  // Con un bloqueo entre los dos no se emparejan. Se responde lo mismo que si
+  // otro lo hubiese tomado, para no revelar quién bloqueó a quién.
+  const bloqueo = await prisma.bloqueo.findFirst({
+    where: {
+      OR: [
+        { bloqueoUsuarioId: voluntarioId, bloqueoBloqueadoId: fila.viaje_deportista_id },
+        { bloqueoUsuarioId: fila.viaje_deportista_id, bloqueoBloqueadoId: voluntarioId },
+      ],
+    },
+    select: { bloqueoId: true },
+  });
+  if (bloqueo) throw AppError.conflict("El viaje ya no está disponible");
   await prisma.viaje.update({
     where: { viajeId },
     data: { viajeVoluntarioId: voluntarioId, viajeEstado: "asignado", modifiedBy: voluntarioId },

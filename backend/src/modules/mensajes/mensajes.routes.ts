@@ -11,6 +11,7 @@ import {
   viajeParamSchema,
 } from "./mensajes.schemas";
 import * as mensajes from "./mensajes.service";
+import { bloquearContraparte, desbloquearContraparte } from "../bloqueos/bloqueos.service";
 
 function actor(req: import("express").Request) {
   return { usuarioId: req.usuario!.usuarioId, rol: req.usuario!.rol };
@@ -83,7 +84,7 @@ mensajesDeViajeRouter.get(
   },
 );
 
-// Reportar un mensaje de voz por lenguaje inapropiado.
+// Reportar un mensaje (de texto o de voz) por contenido inapropiado.
 mensajesDeViajeRouter.post(
   "/:mensajeId/reportar",
   validate({ params: audioParamSchema, body: reportarVozSchema }),
@@ -102,6 +103,30 @@ mensajesDeViajeRouter.post(
     }
   },
 );
+
+// Bloquear a la otra persona del acompañamiento. Ver bloqueos.service.
+mensajesDeViajeRouter.post(
+  "/bloquear",
+  validate({ params: viajeParamSchema, body: reportarVozSchema }),
+  async (req, res, next) => {
+    try {
+      res.status(201).json(
+        await bloquearContraparte(Number(req.params.viajeId), actor(req), req.body.motivo),
+      );
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// Deshacer el bloqueo propio.
+mensajesDeViajeRouter.delete("/bloquear", validate({ params: viajeParamSchema }), async (req, res, next) => {
+  try {
+    res.json(await desbloquearContraparte(Number(req.params.viajeId), actor(req)));
+  } catch (err) {
+    next(err);
+  }
+});
 
 mensajesDeViajeRouter.post("/leidos", validate({ params: viajeParamSchema }), async (req, res, next) => {
   try {

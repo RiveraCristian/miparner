@@ -3,6 +3,10 @@ import { AppError } from "../../lib/http-error";
 import { eliminarArchivo, rutaDe } from "../../lib/uploads";
 import { comprimirAudio } from "../../lib/audio";
 import { emitToRide, emitToUsuario, RIDE_EVENTS } from "../../realtime/socket";
+import { estadoBloqueo, hayBloqueo } from "../bloqueos/bloqueos.service";
+
+/** Lo que ve quien intenta escribir en una conversación bloqueada. */
+const CONVERSACION_BLOQUEADA = "Esta conversación ya no está disponible";
 
 interface Actor {
   usuarioId: number;
@@ -57,12 +61,26 @@ async function contexto(viajeId: number, actor: Actor) {
 export async function listar(viajeId: number, actor: Actor) {
   const { viaje, esParticipante, contraparte } = await contexto(viajeId, actor);
 
-  const mensajes = await prisma.mensaje.findMany({
-    where: { mensajeViajeId: viajeId },
+  const bloqueo =
+    esParticipante && contraparte
+      ? await estadoBloqueo(actor.usuarioId, contraparte.usuarioId)
+      : { bloqueada: false, bloqueadaPorMi: false };
+
+  const filas = await prisma.mensaje.findMany({
+    where: {
+      mensajeViajeId: viajeId,
+      // Quien bloqueó deja de ver lo que le escribió la otra persona.
+      ...(bloqueo.bloqueadaPorMi && contraparte ? { NOT: { mensajeEmisorId: contraparte.usuarioId } } : {}),
+    },
     orderBy: { mensajeId: "asc" },
     take: 200,
     select: SELECT_MENSAJE,
   });
+  // Lo retirado por moderación no se entrega a la app: queda en la base para
+  // el equipo, pero la conversación muestra solo el aviso de que se retiró.
+  const mensajes = esParticipante
+    ? filas.map((m) => (m.mensajeModeradoAt ? { ...m, mensajeTexto: null } : m))
+    : filas;
 
   if (esParticipante) {
     await prisma.mensaje.updateMany({
@@ -78,6 +96,10 @@ export async function listar(viajeId: number, actor: Actor) {
     contraparte: contraparte
       ? { usuarioId: contraparte.usuarioId, nombre: contraparte.usuarioNombre, rol: contraparte.usuarioRol }
       : null,
+    // Si hay un bloqueo entre los dos, no se puede escribir. A quien fue
+    // bloqueado no se le dice quién bloqueó: solo que ya no está disponible.
+    bloqueada: bloqueo.bloqueada,
+    bloqueadaPorMi: bloqueo.bloqueadaPorMi,
     mensajes,
   };
 }
@@ -88,6 +110,9 @@ export async function enviar(viajeId: number, actor: Actor, texto: string) {
   if (!esParticipante) throw AppError.forbidden("Solo el deportista y su voluntario pueden escribir");
   if (!contraparte) {
     throw AppError.conflict("Todavía no hay un voluntario asignado a este acompañamiento");
+  }
+  if (await hayBloqueo(actor.usuarioId, contraparte.usuarioId)) {
+    throw AppError.forbidden(CONVERSACION_BLOQUEADA);
   }
 
   const mensaje = await prisma.mensaje.create({
@@ -124,6 +149,10 @@ export async function enviarVoz(
   if (!contraparte) {
     eliminarArchivo(audio.archivo);
     throw AppError.conflict("Todavía no hay un voluntario asignado a este acompañamiento");
+  }
+  if (await hayBloqueo(actor.usuarioId, contraparte.usuarioId)) {
+    eliminarArchivo(audio.archivo);
+    throw AppError.forbidden(CONVERSACION_BLOQUEADA);
   }
 
   // Recomprime a voz liviana y recorta a 60 s antes de dejarlo en la base.
@@ -166,9 +195,10 @@ export async function audioDe(viajeId: number, mensajeId: number, actor: Actor) 
 }
 
 /**
- * Un participante denuncia un mensaje de voz por lenguaje inapropiado. No se
- * puede reportar el audio propio ni un mensaje de texto. Es idempotente: si ya
- * hay un reporte pendiente del mismo usuario sobre ese audio, no crea otro.
+ * Un participante denuncia un mensaje recibido, de texto o de voz, por
+ * contenido inapropiado. No se puede reportar uno propio ni uno ya retirado.
+ * Es idempotente: si ya hay un reporte pendiente del mismo usuario sobre ese
+ * mensaje, no crea otro.
  */
 export async function reportar(
   viajeId: number,
@@ -179,14 +209,14 @@ export async function reportar(
   await contexto(viajeId, actor);
   const mensaje = await prisma.mensaje.findFirst({
     where: { mensajeId, mensajeViajeId: viajeId },
-    select: { mensajeId: true, mensajeEmisorId: true, mensajeAudioArchivo: true },
+    select: { mensajeId: true, mensajeEmisorId: true, mensajeModeradoAt: true },
   });
   if (!mensaje) throw AppError.notFound("Mensaje no encontrado");
-  if (!mensaje.mensajeAudioArchivo) {
-    throw AppError.badRequest("Este mensaje no tiene un audio que reportar");
+  if (mensaje.mensajeModeradoAt) {
+    throw AppError.conflict("Este mensaje ya fue retirado por el equipo");
   }
   if (mensaje.mensajeEmisorId === actor.usuarioId) {
-    throw AppError.badRequest("No puedes reportar tu propio audio");
+    throw AppError.badRequest("No puedes reportar tu propio mensaje");
   }
 
   const existente = await prisma.reporteAudio.findFirst({
@@ -205,6 +235,7 @@ export async function reportar(
       reporteMensajeId: mensajeId,
       reporteViajeId: viajeId,
       reporteReportanteId: actor.usuarioId,
+      reporteReportadoId: mensaje.mensajeEmisorId,
       reporteMotivo: motivo ?? null,
       createdBy: actor.usuarioId,
     },
