@@ -30,6 +30,9 @@ jobs:
       # Cuenta nueva que el recorrido crea y borra; única por ejecución.
       CORREO_PRUEBA: prueba.${{ github.run_id }}@ejemplo.cl
       CLAVE_PRUEBA: Prueba${{ github.run_id }}x
+      # El arranque del driver de Maestro en el simulador a veces pasa del
+      # minuto que espera por defecto.
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: "240000"
 
     steps:
       - uses: actions/checkout@v4
@@ -87,7 +90,9 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/app-sim
-          key: app-sim-${{ hashFiles('mobile/app/**', 'mobile/shared/**', 'mobile/package-lock.json') }}
+          # La misma clave que al recuperar: después de compilar, los pods y la
+          # compilación dejan archivos nuevos en mobile/app y el hash cambia.
+          key: ${{ steps.app.outputs.cache-primary-key }}
 
       - name: Instalar Maestro
         run: |
