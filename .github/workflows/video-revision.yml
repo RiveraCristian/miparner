@@ -1,0 +1,144 @@
+# ==========================================================================
+# Miparner — video y capturas para App Review, en el simulador de iPhone.
+#
+# Compila la app para el simulador, la recorre con Maestro
+# (mobile/revision-apple/recorrido.yaml) y graba la pantalla: abrir la app,
+# crear una cuenta y borrarla, pedir un acompañamiento, reportar un mensaje y
+# bloquear al voluntario. Mientras tanto mobile/revision-apple/diego.py hace de
+# voluntario contra producción con las cuentas de revisión, y al final deja
+# todo como estaba (sin bloqueo, sin viajes activos, Diego desconectado).
+#
+# Se lanza a mano (Actions → Video para la revisión de Apple). El video y las
+# capturas quedan en el artefacto «video-revision».
+#
+# Secretos: REVISION_CORREO_DEPORTISTA, REVISION_CORREO_VOLUNTARIO y
+# REVISION_CLAVE (las cuentas de revisión que se le dieron a Apple).
+# ==========================================================================
+name: Video para la revisión de Apple
+
+on:
+  workflow_dispatch:
+
+jobs:
+  video:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      REVISION_CORREO_DEPORTISTA: ${{ secrets.REVISION_CORREO_DEPORTISTA }}
+      REVISION_CORREO_VOLUNTARIO: ${{ secrets.REVISION_CORREO_VOLUNTARIO }}
+      REVISION_CLAVE: ${{ secrets.REVISION_CLAVE }}
+      # Cuenta nueva que el recorrido crea y borra; única por ejecución.
+      CORREO_PRUEBA: prueba.${{ github.run_id }}@ejemplo.cl
+      CLAVE_PRUEBA: Prueba${{ github.run_id }}x
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Instalar dependencias de JavaScript
+        working-directory: mobile
+        run: npm ci
+
+      - name: Instalar los pods
+        working-directory: mobile/app/ios
+        run: pod install --repo-update
+
+      # Release: el JavaScript va dentro de la app y habla con producción, igual
+      # que la versión de la tienda. Sin firma: el simulador no la necesita.
+      - name: Compilar para el simulador
+        working-directory: mobile/app/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace Miparner.xcworkspace -scheme Miparner \
+            -configuration Release -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO build > "$RUNNER_TEMP/xcodebuild.log" 2>&1 \
+            || { grep -n -A8 -E "(^| )error: " "$RUNNER_TEMP/xcodebuild.log" | head -200; tail -40 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+          echo "APP=$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/Miparner.app" >> "$GITHUB_ENV"
+
+      - name: Instalar Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      # El iPhone más grande disponible: sus capturas sirven para el tamaño
+      # de 6,9" que pide App Store Connect.
+      - name: Arrancar el simulador
+        run: |
+          SIM_ID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          d = json.load(sys.stdin)["devices"]
+          ios = [(k, x) for k, xs in d.items() if "iOS" in k for x in xs if x["name"].startswith("iPhone")]
+          ios.sort(key=lambda kx: [int(n) for n in kx[0].split("iOS-")[-1].split("-")], reverse=True)
+          pref = [x for _, x in ios if "Pro Max" in x["name"]] or [x for _, x in ios]
+          print(pref[0]["udid"]); print(pref[0]["name"], file=sys.stderr)')
+          echo "SIM_ID=$SIM_ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$SIM_ID" || true
+          xcrun simctl bootstatus "$SIM_ID" -b
+          xcrun simctl status_bar "$SIM_ID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularMode active --cellularBars 4 --wifiBars 3 --operatorName ""
+          # Av. Grecia, Ñuñoa: el punto de partida habitual de Camila.
+          xcrun simctl location "$SIM_ID" set -33.4585,-70.6055
+          xcrun simctl install "$SIM_ID" "$APP"
+
+      - name: Diego entra en escena
+        working-directory: mobile/revision-apple
+        run: nohup python3 -u diego.py acompanar > "$RUNNER_TEMP/diego.log" 2>&1 &
+
+      - name: Recorrer la app y grabar
+        working-directory: mobile/revision-apple
+        run: |
+          mkdir -p "$RUNNER_TEMP/salida"
+          xcrun simctl io "$SIM_ID" recordVideo --codec=h264 --force "$RUNNER_TEMP/salida/recorrido.mp4" > "$RUNNER_TEMP/video.log" 2>&1 &
+          REC=$!
+          sleep 3
+          set +e
+          maestro --device "$SIM_ID" test recorrido.yaml \
+            -e CORREO_DEPORTISTA="$REVISION_CORREO_DEPORTISTA" \
+            -e CLAVE_DEPORTISTA="$REVISION_CLAVE" \
+            -e CORREO_PRUEBA="$CORREO_PRUEBA" \
+            -e CLAVE_PRUEBA="$CLAVE_PRUEBA" \
+            --test-output-dir "$RUNNER_TEMP/maestro"
+          RESULTADO=$?
+          sleep 5
+          kill -INT "$REC"; wait "$REC"
+          exit $RESULTADO
+
+      - name: Dejar las cuentas de revisión como estaban
+        if: always()
+        working-directory: mobile/revision-apple
+        run: |
+          echo "--- Diego durante el recorrido"; cat "$RUNNER_TEMP/diego.log" || true
+          echo "--- Limpieza"; python3 -u diego.py limpiar
+
+      - name: Juntar video y capturas
+        if: always()
+        run: |
+          S="$RUNNER_TEMP/salida"; mkdir -p "$S/capturas"
+          find mobile/revision-apple "$RUNNER_TEMP/maestro" ~/.maestro/tests -name "*.png" -exec cp {} "$S/capturas/" \; 2>/dev/null || true
+          # Los registros de Maestro pueden traer lo que se escribió en los campos.
+          if [ -d "$RUNNER_TEMP/maestro" ]; then
+            cp -R "$RUNNER_TEMP/maestro" "$S/maestro"
+            grep -rlF "$REVISION_CLAVE" "$S/maestro" | while read -r f; do
+              python3 -c 'import sys,os; p=sys.argv[1]; d=open(p,"rb").read().replace(os.environ["REVISION_CLAVE"].encode(), b"***"); open(p,"wb").write(d)' "$f"
+            done
+          fi
+          ls -laR "$S" | head -80
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: video-revision
+          path: ${{ runner.temp }}/salida
+          retention-days: 7

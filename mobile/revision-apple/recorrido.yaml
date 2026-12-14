@@ -1,0 +1,176 @@
+# Recorrido para el video que pide App Review (Guideline 1.2): abrir la app,
+# crear una cuenta y borrarla, y en un acompañamiento reportar un mensaje y
+# bloquear a la otra persona. Lo corre Maestro en el simulador de iPhone desde
+# .github/workflows/video-revision.yml, mientras diego.py hace de voluntario.
+#
+# Variables (las pasa el workflow con -e):
+#   CORREO_DEPORTISTA, CLAVE_DEPORTISTA  cuenta de revisión de Camila
+#   CORREO_PRUEBA, CLAVE_PRUEBA          cuenta nueva que se crea y se borra
+appId: cl.miparner
+---
+# Instalación limpia con los permisos ya dados: los diálogos del sistema no
+# aportan al video y Maestro no siempre los ve.
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- stopApp
+
+# Se abre desde la pantalla de inicio, como pide Apple.
+- pressKey: Home
+- waitForAnimationToEnd
+- tapOn:
+    text: "Miparner"
+    optional: true
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Bienvenido"
+    timeout: 60000
+- takeScreenshot: 01-acceso
+
+# ---------------------------------------------------------- Crear una cuenta
+- tapOn: "Crear una cuenta"
+- tapOn: "Quiero acompañar"
+- extendedWaitUntil:
+    visible: "Crea tu cuenta"
+    timeout: 10000
+- tapOn: "Nombre completo"
+- inputText: "Cuenta de Prueba"
+- tapOn: "tu.correo@ejemplo.cl"
+- inputText: ${CORREO_PRUEBA}
+- tapOn: "Contraseña"
+- inputText: ${CLAVE_PRUEBA}
+# Tocar fuera de los campos cierra el teclado.
+- tapOn: "Crea tu cuenta"
+- takeScreenshot: 02-registro
+- scrollUntilVisible:
+    element: "Continuar"
+- tapOn: "Continuar"
+- extendedWaitUntil:
+    visible: "Cómo te mueves"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Continuar"
+- tapOn: "Continuar"
+- extendedWaitUntil:
+    visible: "Uso de tus datos para prestarte el servicio"
+    timeout: 30000
+- tapOn: "Uso de tus datos para prestarte el servicio"
+- scrollUntilVisible:
+    element: "Uso de tu ubicación durante el acompañamiento"
+- tapOn: "Uso de tu ubicación durante el acompañamiento"
+- scrollUntilVisible:
+    element: "Crear mi cuenta"
+- tapOn: "Crear mi cuenta"
+
+# ---------------------------------------------------------- Borrar la cuenta
+- extendedWaitUntil:
+    visible: "Perfil.*"
+    timeout: 30000
+- takeScreenshot: 03-cuenta-nueva
+- tapOn: "Perfil.*"
+- scrollUntilVisible:
+    element: "Borrar mi cuenta"
+- tapOn: "Borrar mi cuenta"
+- extendedWaitUntil:
+    visible: "Esto no se puede deshacer"
+    timeout: 10000
+- tapOn: "Tu contraseña"
+- inputText: ${CLAVE_PRUEBA}
+- tapOn: "Escribe ELIMINAR para confirmar"
+- inputText: "ELIMINAR"
+- tapOn: "Esto no se puede deshacer"
+- hideKeyboard:
+    optional: true
+- scrollUntilVisible:
+    element:
+      text: "Borrar mi cuenta"
+      below: "Escribe ELIMINAR para confirmar"
+- takeScreenshot: 04-borrar-cuenta
+- tapOn:
+    text: "Borrar mi cuenta"
+    below: "Escribe ELIMINAR para confirmar"
+# Confirmación del sistema: el botón destructivo queda a la derecha de Cancelar.
+- extendedWaitUntil:
+    visible: "¿Borrar tu cuenta?"
+    timeout: 10000
+- tapOn:
+    text: "Borrar mi cuenta"
+    rightOf: "Cancelar"
+- extendedWaitUntil:
+    visible: "Cuenta eliminada"
+    timeout: 30000
+- takeScreenshot: 05-cuenta-eliminada
+- tapOn: "OK"
+
+# --------------------------------------------- Entrar como deportista (Camila)
+- extendedWaitUntil:
+    visible: "Bienvenido"
+    timeout: 20000
+- tapOn: "tu.correo@ejemplo.cl"
+- inputText: ${CORREO_DEPORTISTA}
+# "Siguiente" pasa a la contraseña y su tecla de acción inicia sesión.
+- pressKey: Enter
+- inputText: ${CLAVE_DEPORTISTA}
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Solicitar acompañamiento"
+    timeout: 30000
+- takeScreenshot: 06-inicio-deportista
+
+# Pide un acompañamiento a un destino que ya usó (abre Solicitar con él puesto).
+- scrollUntilVisible:
+    element: "Estadio Nacional.*"
+- tapOn: "Estadio Nacional.*"
+- extendedWaitUntil:
+    visible: "Buscar voluntario ahora"
+    timeout: 20000
+- takeScreenshot: 07-solicitar
+- scrollUntilVisible:
+    element: "Buscar voluntario ahora"
+- tapOn: "Buscar voluntario ahora"
+
+# Diego (diego.py) acepta en unos segundos y escribe.
+- extendedWaitUntil:
+    visible: "Escribir a mi voluntario|Mensajes.*"
+    timeout: 180000
+- takeScreenshot: 08-acompanamiento
+- tapOn: "Escribir a mi voluntario|Mensajes.*"
+- extendedWaitUntil:
+    visible: "Hola Camila.*"
+    timeout: 60000
+# Deja llegar el segundo mensaje de Diego.
+- extendedWaitUntil:
+    visible: "Voy en un Toyota.*"
+    timeout: 60000
+    optional: true
+- takeScreenshot: 09-chat
+
+# ------------------------------------------------------- Reportar un mensaje
+- tapOn:
+    text: "Reportar este mensaje por contenido inapropiado"
+    index: 0
+- extendedWaitUntil:
+    visible: "Reportar mensaje"
+    timeout: 10000
+- takeScreenshot: 10-reportar
+- tapOn: "Reportar"
+- extendedWaitUntil:
+    visible: "Mensaje reportado|Reportado"
+    timeout: 20000
+- waitForAnimationToEnd
+
+# ------------------------------------------------------- Bloquear a Diego
+- tapOn: "Bloquear a .*"
+- extendedWaitUntil:
+    visible: "¿Bloquear a .*"
+    timeout: 10000
+- takeScreenshot: 11-bloquear
+- tapOn: "Bloquear"
+- extendedWaitUntil:
+    visible: "Desbloquear.*"
+    timeout: 20000
+- takeScreenshot: 12-bloqueado
+# El workflow espera unos segundos antes de cortar el video, para que termine
+# mostrando el resultado.
