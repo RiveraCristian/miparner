@@ -155,20 +155,28 @@ appId: cl.miparner
 - scrollUntilVisible:
     element: "Estadio Nacional.*"
 - tapOn: "Estadio Nacional.*"
+# El botón queda más abajo; arriba está el recorrido con el destino ya puesto.
 - extendedWaitUntil:
-    visible: "Buscar voluntario ahora"
+    visible: "Recorrido de .*"
     timeout: 20000
 - takeScreenshot: 07-solicitar
 - scrollUntilVisible:
     element: "Buscar voluntario ahora"
 - tapOn: "Buscar voluntario ahora"
 
-# Diego (diego.py) acepta en unos segundos y escribe.
+# Diego (diego.py) acepta en unos segundos y escribe. El botón del chat está
+# bajo el mapa: se baja hasta él y se espera a que se habilite.
 - extendedWaitUntil:
-    visible: "Escribir a mi voluntario|Mensajes.*"
+    visible: "Tu acompañamiento"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Chat disponible al asignarse un voluntario|Escribir a mi voluntario|Mensajes \\(.*"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Escribir a mi voluntario|Mensajes \\(.*"
     timeout: 180000
 - takeScreenshot: 08-acompanamiento
-- tapOn: "Escribir a mi voluntario|Mensajes.*"
+- tapOn: "Escribir a mi voluntario|Mensajes \\(.*"
 - extendedWaitUntil:
     visible: "Hola Camila.*"
     timeout: 60000
