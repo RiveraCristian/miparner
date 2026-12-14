@@ -120,13 +120,15 @@ appId: cl.miparner
 - tapOn:
     text: "Borrar mi cuenta"
     below: "Escribe ELIMINAR para confirmar"
-# Confirmación del sistema: el botón destructivo queda a la derecha de Cancelar.
+# Confirmación del sistema: en iOS 26 los botones van apilados y el
+# destructivo queda entre el título del aviso y Cancelar.
 - extendedWaitUntil:
     visible: "¿Borrar tu cuenta?"
     timeout: 10000
 - tapOn:
     text: "Borrar mi cuenta"
-    rightOf: "Cancelar"
+    below: "¿Borrar tu cuenta?"
+    above: "Cancelar"
 - extendedWaitUntil:
     visible: "Cuenta eliminada"
     timeout: 30000
