@@ -102,11 +102,13 @@ appId: cl.miparner
     timeout: 10000
 - tapOn: "Tu contraseña"
 - inputText: ${CLAVE_PRUEBA}
+# El teclado tapa el campo siguiente: tocar un texto lo cierra y se baja.
+- tapOn: "La pedimos para asegurarnos de que eres tú."
+- scrollUntilVisible:
+    element: "Escribe ELIMINAR para confirmar"
 - tapOn: "Escribe ELIMINAR para confirmar"
 - inputText: "ELIMINAR"
-- tapOn: "Esto no se puede deshacer"
-- hideKeyboard:
-    optional: true
+- tapOn: "Escribe ELIMINAR para confirmar \\*"
 - scrollUntilVisible:
     element:
       text: "Borrar mi cuenta"
