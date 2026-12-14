@@ -1,0 +1,11 @@
+# iOS ofrece guardar la contraseña cuando un formulario con contraseña deja la
+# pantalla. En el recorrido no aporta nada: si aparece, se descarta.
+appId: cl.miparner
+---
+- waitForAnimationToEnd:
+    timeout: 2000
+- runFlow:
+    when:
+      visible: "Not Now|Ahora no"
+    commands:
+      - tapOn: "Not Now|Ahora no"

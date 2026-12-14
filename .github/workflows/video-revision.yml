@@ -34,7 +34,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # La app compilada se guarda en caché: si solo cambia el recorrido, no
+      # hace falta volver a compilar (son unos 15 minutos).
+      - name: Recuperar la app compilada
+        id: app
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/app-sim
+          key: app-sim-${{ hashFiles('mobile/app/**', 'mobile/shared/**', 'mobile/package-lock.json') }}
+
       - uses: actions/setup-node@v4
+        if: steps.app.outputs.cache-hit != 'true'
         with:
           node-version: "22"
           cache: npm
@@ -46,16 +56,19 @@ jobs:
           java-version: "17"
 
       - name: Instalar dependencias de JavaScript
+        if: steps.app.outputs.cache-hit != 'true'
         working-directory: mobile
         run: npm ci
 
       - name: Instalar los pods
+        if: steps.app.outputs.cache-hit != 'true'
         working-directory: mobile/app/ios
         run: pod install --repo-update
 
       # Release: el JavaScript va dentro de la app y habla con producción, igual
       # que la versión de la tienda. Sin firma: el simulador no la necesita.
       - name: Compilar para el simulador
+        if: steps.app.outputs.cache-hit != 'true'
         working-directory: mobile/app/ios
         run: |
           set -o pipefail
@@ -66,7 +79,15 @@ jobs:
             ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
             COMPILER_INDEX_STORE_ENABLE=NO build > "$RUNNER_TEMP/xcodebuild.log" 2>&1 \
             || { grep -n -A8 -E "(^| )error: " "$RUNNER_TEMP/xcodebuild.log" | head -200; tail -40 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
-          echo "APP=$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/Miparner.app" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/app-sim"
+          cp -R "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/Miparner.app" "$RUNNER_TEMP/app-sim/"
+
+      - name: Guardar la app compilada
+        if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/app-sim
+          key: app-sim-${{ hashFiles('mobile/app/**', 'mobile/shared/**', 'mobile/package-lock.json') }}
 
       - name: Instalar Maestro
         run: |
@@ -90,7 +111,7 @@ jobs:
           xcrun simctl status_bar "$SIM_ID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularMode active --cellularBars 4 --wifiBars 3 --operatorName ""
           # Av. Grecia, Ñuñoa: el punto de partida habitual de Camila.
           xcrun simctl location "$SIM_ID" set -33.4585,-70.6055
-          xcrun simctl install "$SIM_ID" "$APP"
+          xcrun simctl install "$SIM_ID" "$RUNNER_TEMP/app-sim/Miparner.app"
 
       - name: Diego entra en escena
         working-directory: mobile/revision-apple
