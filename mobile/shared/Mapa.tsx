@@ -33,7 +33,10 @@ export interface MapaProps {
   movil?: LatLng | null;
   /** Traza recorrida o ruta prevista. */
   ruta?: LatLng[];
-  /** Permite tocar el mapa para elegir un punto. */
+  /**
+   * Permite tocar el mapa para elegir un punto. Quien lo usa explica qué punto
+   * se mueve: depende de la pantalla.
+   */
   interactivo?: boolean;
   onElegirPunto?: (punto: LatLng) => void;
   /** Muestra el punto azul del dispositivo (requiere permiso de ubicación). */
@@ -168,11 +171,6 @@ function MapaMapLibre({
         </Text>
       ) : null}
 
-      {interactivo ? (
-        <Text style={[font.tiny, styles.pie]}>
-          Toca el mapa para mover el punto, o elige un destino de la lista.
-        </Text>
-      ) : null}
     </View>
   );
 }

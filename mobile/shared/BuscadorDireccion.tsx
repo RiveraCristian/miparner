@@ -19,7 +19,7 @@
  * sugerencia es un botón con su dirección completa como etiqueta.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { MapPin, Search, X } from "lucide-react-native";
 import { api, consulta, esMensajeParaLaPersona } from "./api";
 import { anunciar } from "./anuncios";
@@ -48,15 +48,42 @@ interface Props {
   /** Dónde está la persona, para sesgar los resultados. */
   cerca?: LatLng | null;
   obligatorio?: boolean;
+  /**
+   * Texto que se escribe en el campo desde fuera y se busca de inmediato, para
+   * que la persona solo tenga que confirmar la sugerencia (p. ej. el lugar de
+   * un entrenamiento de su agenda, que se guarda sin coordenadas).
+   */
+  sugerir?: string | null;
 }
 
-export function BuscadorDireccion({ label, ayuda, valor, onElegir, cerca, obligatorio }: Props) {
+export function BuscadorDireccion({ label, ayuda, valor, onElegir, cerca, obligatorio, sugerir }: Props) {
   const [texto, setTexto] = useState(valor);
   const [resultados, setResultados] = useState<Lugar[] | null>(null);
   const [buscando, setBuscando] = useState(false);
   const [error, setError] = useState("");
-  /** Al elegir una sugerencia no debe dispararse otra búsqueda con ese texto. */
-  const recienElegido = useRef(false);
+  /**
+   * Al elegir una sugerencia no debe dispararse otra búsqueda con ese texto.
+   * Empieza activo si el campo trae ya una dirección: abrir la pantalla no es
+   * pedir sugerencias.
+   */
+  const recienElegido = useRef(!!valor.trim());
+  /*
+   * La posición se lee de una referencia y no entra en las dependencias de la
+   * búsqueda. El GPS la actualiza cada pocos metros, y cuando era dependencia
+   * cada actualización relanzaba la búsqueda: la lista se vaciaba y volvía a
+   * aparecer (el parpadeo), un toque en ese instante no elegía nada, y después
+   * de elegir la lista reaparecía sola.
+   */
+  const cercaRef = useRef(cerca);
+  cercaRef.current = cerca;
+  /** Número de la última búsqueda: una respuesta vieja no pisa lo elegido. */
+  const ultima = useRef(0);
+
+  useEffect(() => {
+    if (!sugerir) return;
+    recienElegido.current = false;
+    setTexto(sugerir);
+  }, [sugerir]);
 
   // El valor puede cambiar desde fuera (por ejemplo, al marcar en el mapa).
   useEffect(() => {
@@ -71,12 +98,15 @@ export function BuscadorDireccion({ label, ayuda, valor, onElegir, cerca, obliga
 
   const buscar = useCallback(
     async (q: string) => {
+      const n = ++ultima.current;
       setBuscando(true);
       setError("");
       try {
+        const cerca = cercaRef.current;
         const r = await api<Lugar[]>(
           `/geo/buscar${consulta({ q, lat: cerca?.lat, lng: cerca?.lng })}`,
         );
+        if (n !== ultima.current) return;
         setResultados(r);
         // Quien no ve la pantalla no sabe que aparecieron sugerencias.
         void anunciar(
@@ -85,6 +115,7 @@ export function BuscadorDireccion({ label, ayuda, valor, onElegir, cerca, obliga
             : "No encontramos esa dirección.",
         );
       } catch (e) {
+        if (n !== ultima.current) return;
         setResultados(null);
         // Solo se enseña el texto si lo escribió el servidor para la persona.
         // Un fallo interno lleva un mensaje en inglés que no dice nada a quien
@@ -96,10 +127,10 @@ export function BuscadorDireccion({ label, ayuda, valor, onElegir, cerca, obliga
         );
         if (!esMensajeParaLaPersona(e)) console.warn("Buscador de direcciones:", e);
       } finally {
-        setBuscando(false);
+        if (n === ultima.current) setBuscando(false);
       }
     },
-    [cerca],
+    [],
   );
 
   // Buscar al dejar de escribir.
@@ -110,6 +141,8 @@ export function BuscadorDireccion({ label, ayuda, valor, onElegir, cerca, obliga
     }
     const q = texto.trim();
     if (q.length < MINIMO_LETRAS) {
+      ultima.current++;
+      setBuscando(false);
       setResultados(null);
       setError("");
       return;
@@ -119,9 +152,13 @@ export function BuscadorDireccion({ label, ayuda, valor, onElegir, cerca, obliga
   }, [texto, buscar]);
 
   function elegir(l: Lugar) {
+    ultima.current++;
+    setBuscando(false);
     recienElegido.current = true;
     setTexto(l.nombre);
     setResultados(null);
+    // Con el lugar elegido el teclado solo tapa lo que sigue del formulario.
+    Keyboard.dismiss();
     onElegir(l);
     void anunciar(`Elegiste ${l.nombre}.`);
   }
@@ -151,7 +188,9 @@ export function BuscadorDireccion({ label, ayuda, valor, onElegir, cerca, obliga
         </View>
       ) : null}
 
-      {resultados !== null && !buscando && (
+      {/* Mientras se busca de nuevo se dejan las sugerencias anteriores: si se
+          quitaran, la lista saltaría con cada letra. */}
+      {resultados !== null && (
         <View style={styles.lista}>
           {resultados.length === 0 ? (
             <View style={styles.vacio}>

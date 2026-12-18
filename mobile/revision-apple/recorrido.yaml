@@ -151,15 +151,19 @@ appId: cl.miparner
     timeout: 30000
 - takeScreenshot: 06-inicio-deportista
 
-# Pide un acompañamiento a un destino que ya usó (abre Solicitar con él puesto).
+# Pide un acompañamiento a un lugar donde ya entrenó: Solicitar se abre con
+# "Otro entrenamiento" elegido y el lugar puesto (la agenda de Camila está vacía).
 - scrollUntilVisible:
     element: "Estadio Nacional.*"
 - tapOn: "Estadio Nacional.*"
-# El botón queda más abajo; arriba está el recorrido con el destino ya puesto.
 - extendedWaitUntil:
-    visible: "Recorrido de .*"
+    visible: "¿A qué entrenamiento vas.*"
     timeout: 20000
 - takeScreenshot: 07-solicitar
+# El resumen bajo el mapa aparece cuando el lugar del entrenamiento está puesto.
+- scrollUntilVisible:
+    element: "Te pasan a buscar en .*"
+    timeout: 20000
 - scrollUntilVisible:
     element: "Buscar voluntario ahora"
 - tapOn: "Buscar voluntario ahora"

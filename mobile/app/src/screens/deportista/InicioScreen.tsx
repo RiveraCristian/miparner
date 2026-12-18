@@ -116,7 +116,7 @@ export function InicioScreen() {
       */}
       {destinos ? (
         <>
-          <Etiqueta style={{ marginTop: 22, marginBottom: 10 }}>Destinos frecuentes</Etiqueta>
+          <Etiqueta style={{ marginTop: 22, marginBottom: 10 }}>Donde entrenas</Etiqueta>
           {destinos.length ? (
             <View style={{ gap: 8 }}>
               {destinos.map((d) => (
@@ -136,7 +136,7 @@ export function InicioScreen() {
             </View>
           ) : (
             <Text style={font.muted}>
-              Tus destinos frecuentes aparecerán aquí después de tu primer acompañamiento.
+              Los lugares donde entrenas aparecerán aquí después de tu primer acompañamiento.
             </Text>
           )}
         </>
@@ -180,7 +180,7 @@ function BotonDestino({
       accessibilityRole="button"
       accessibilityLabel={etiqueta}
       accessibilityHint={
-        disabled ? "Disponible al validar tu cuenta" : "Abre la solicitud con este destino"
+        disabled ? "Disponible al validar tu cuenta" : "Pide un acompañamiento a este lugar"
       }
       accessibilityState={{ disabled: !!disabled }}
       style={({ pressed }) => [

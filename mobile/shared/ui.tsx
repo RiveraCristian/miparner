@@ -10,11 +10,13 @@
  *  · Las sombras son profundidad de interfaz, muy suaves y teñidas de tinta.
  *    Nunca se aplican al logotipo: el manual lo prohíbe.
  */
-import { useEffect, useRef, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Animated,
   Easing,
+  Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   StatusBar,
@@ -27,6 +29,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { HeaderHeightContext } from "@react-navigation/elements";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import {
   CheckCircle2,
@@ -42,6 +45,76 @@ import { Logo as LogoMarca } from "./brand/Logo";
 
 /* ------------------------------------------------------------------ Contenedor */
 
+/**
+ * Que el teclado no tape el campo en el que se escribe.
+ *
+ * La pantalla no se encoge sola al abrirse el teclado: en Android 15 la app
+ * dibuja bajo el teclado (edge-to-edge) y `adjustResize` ya no actúa, y en iOS
+ * un ScrollView nunca lo hizo. Por eso se deja espacio debajo del contenido del
+ * alto del teclado y, si el campo activo quedó detrás, se desplaza lo justo
+ * para verlo. Sin esto, en "¿A dónde vas?" se escribía a ciegas.
+ */
+/** Sitio que se deja libre bajo el campo activo, p. ej. para las sugerencias de direcciones. */
+const ESPACIO_BAJO_CAMPO = 220;
+
+function useTecladoEnScroll(activo: boolean) {
+  const ref = useRef<ScrollView>(null);
+  const desplazado = useRef(0);
+  const [alto, setAlto] = useState(0);
+
+  useEffect(() => {
+    if (!activo) return;
+    const ios = Platform.OS === "ios";
+    const mostrar = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", (e) => {
+      setAlto(e.endCoordinates.height);
+      const bordeTeclado = e.endCoordinates.screenY;
+      // Se espera a que exista el espacio de abajo antes de desplazar.
+      setTimeout(() => {
+        const campo = TextInput.State.currentlyFocusedInput() as unknown as View | null;
+        const scroll = ref.current;
+        const interior = (scroll as unknown as { getInnerViewRef?: () => View | null } | null)?.getInnerViewRef?.();
+        if (!campo || !scroll || !interior) return;
+        // Las pantallas de atrás siguen montadas y también oyen el teclado:
+        // solo se mueve la que contiene el campo (si no, measureLayout falla).
+        campo.measureLayout(
+          interior,
+          () => {
+            (scroll as unknown as View).measureInWindow((_sx, yScroll) => {
+              campo.measureInWindow((_x, y, _ancho, altoCampo) => {
+                // En Android la medida no cuenta la barra de estado; el teclado sí.
+                const barra = ios ? 0 : (StatusBar.currentHeight ?? 0);
+                const arriba = y + barra;
+                const abajo = arriba + altoCampo;
+                // Debajo del campo se deja sitio para lo que aparece al escribir
+                // (las sugerencias del buscador), sin subir el campo más allá
+                // del borde superior de la pantalla.
+                const falta = abajo + ESPACIO_BAJO_CAMPO - bordeTeclado;
+                const tope = arriba - (yScroll + barra) - 16;
+                const mover = Math.min(falta, tope);
+                if (mover > 0) scroll.scrollTo({ y: desplazado.current + mover, animated: true });
+              });
+            });
+          },
+          () => {},
+        );
+      }, ios ? 260 : 60);
+    });
+    const ocultar = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () => setAlto(0));
+    return () => {
+      mostrar.remove();
+      ocultar.remove();
+    };
+  }, [activo]);
+
+  return {
+    ref,
+    alto,
+    onScroll: (e: { nativeEvent: { contentOffset: { y: number } } }) => {
+      desplazado.current = e.nativeEvent.contentOffset.y;
+    },
+  };
+}
+
 export function Screen({
   children,
   scroll = true,
@@ -51,13 +124,24 @@ export function Screen({
   scroll?: boolean;
   bg?: string;
 }) {
+  const teclado = useTecladoEnScroll(scroll);
+  // Bajo una cabecera de navegación, la cabecera ya cubre la barra de estado:
+  // sumar ese margen otra vez dejaba una franja vacía sobre el contenido.
+  const conCabecera = (useContext(HeaderHeightContext) ?? 0) > 0;
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: bg }} edges={["top"]}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: bg }} edges={conCabecera ? [] : ["top"]}>
       {/* La barra de estado toma el color del fondo: sin franja gris arriba. */}
       <StatusBar translucent backgroundColor="transparent" barStyle="dark-content" />
       {scroll ? (
         <ScrollView
-          contentContainerStyle={{ padding: 20, paddingBottom: 40 }}
+          ref={teclado.ref}
+          onScroll={teclado.onScroll}
+          scrollEventThrottle={64}
+          // Con el teclado abierto, el primer toque en un botón o una sugerencia
+          // tiene que hacer lo que dice. Con el valor por defecto solo cerraba
+          // el teclado, la pantalla se movía y el segundo toque caía en otro sitio.
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ padding: 20, paddingBottom: 40 + teclado.alto }}
           showsVerticalScrollIndicator={false}
         >
           {children}
