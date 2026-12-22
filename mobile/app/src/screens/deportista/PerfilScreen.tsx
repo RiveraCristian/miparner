@@ -177,7 +177,7 @@ export function PerfilScreen() {
       <View style={{ height: 12 }} />
       <GhostButton title="Cerrar sesión" icon={<LogOut color={colors.indigo} size={18} />} onPress={logout} />
       <View style={{ height: 18 }} />
-      <Text style={[font.tiny, { textAlign: "center" }]}>Miparner · versión 0.1.0</Text>
+      <Text style={[font.tiny, { textAlign: "center" }]}>Miparner · versión 1.1</Text>
     </Screen>
   );
 }

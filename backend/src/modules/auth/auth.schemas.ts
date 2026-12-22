@@ -86,6 +86,15 @@ export const actualizarPerfilSchema = z
     message: "No hay cambios que guardar",
   });
 
+/**
+ * Institución del voluntario, editada desde su perfil. Sirve sobre todo a
+ * quienes se registraron antes de que el registro la preguntara.
+ */
+export const institucionVoluntarioSchema = z.object({
+  tipo: z.enum(["universidad", "otra"]),
+  nombre: z.string().trim().min(2).max(150),
+});
+
 /** Cambio de contraseña: pide la actual para confirmar identidad. */
 export const cambiarPasswordSchema = z.object({
   actual: z.string().min(1),
@@ -96,6 +105,7 @@ export type RegisterDto = z.infer<typeof registerSchema>;
 export type LoginDto = z.infer<typeof loginSchema>;
 export type RefreshDto = z.infer<typeof refreshSchema>;
 export type ActualizarPerfilDto = z.infer<typeof actualizarPerfilSchema>;
+export type InstitucionVoluntarioDto = z.infer<typeof institucionVoluntarioSchema>;
 export type CambiarPasswordDto = z.infer<typeof cambiarPasswordSchema>;
 
 export type PerfilDeportistaDto = z.infer<typeof perfilDeportistaSchema>;

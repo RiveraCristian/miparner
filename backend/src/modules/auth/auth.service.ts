@@ -9,6 +9,7 @@ import { estadoValidacion } from "../documentos/documentos.service";
 import * as consentimientos from "../consentimientos/consentimientos.service";
 import type {
   ActualizarPerfilDto,
+  InstitucionVoluntarioDto,
   LoginDto,
   PerfilDeportistaDto,
   RefreshDto,
@@ -278,6 +279,26 @@ export async function actualizarPerfil(usuarioId: number, dto: ActualizarPerfilD
     },
   });
   return toPublicUser(usuario);
+}
+
+/** Guarda la universidad o institución del voluntario, escrita por él. */
+export async function actualizarInstitucion(usuarioId: number, dto: InstitucionVoluntarioDto) {
+  const perfil = await prisma.voluntarioPerfil.findUnique({
+    where: { voluntarioUsuarioId: usuarioId },
+    select: { voluntarioPerfilId: true },
+  });
+  if (!perfil) throw AppError.notFound("Perfil de voluntario no encontrado");
+
+  const actualizado = await prisma.voluntarioPerfil.update({
+    where: { voluntarioUsuarioId: usuarioId },
+    data: {
+      voluntarioInstitucionTipo: dto.tipo,
+      voluntarioInstitucionNombre: dto.nombre,
+      modifiedBy: usuarioId,
+    },
+    select: { voluntarioInstitucionTipo: true, voluntarioInstitucionNombre: true },
+  });
+  return actualizado;
 }
 
 /** Cambia la contraseña tras verificar la actual. */

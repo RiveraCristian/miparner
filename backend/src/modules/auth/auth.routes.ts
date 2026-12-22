@@ -10,6 +10,7 @@ import {
   registerSchema,
   perfilDeportistaSchema,
   eliminarCuentaSchema,
+  institucionVoluntarioSchema,
 } from "./auth.schemas";
 import * as authService from "./auth.service";
 import { eliminarMiCuenta } from "./eliminar-cuenta.service";
@@ -104,6 +105,21 @@ router.patch(
   async (req, res, next) => {
     try {
       res.json(await authService.actualizarPerfilDeportista(actorId(req), req.body));
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// Institución del voluntario (se completa o corrige desde el perfil de la app).
+router.patch(
+  "/me/institucion",
+  authenticate,
+  requireRole("voluntario"),
+  validate({ body: institucionVoluntarioSchema }),
+  async (req, res, next) => {
+    try {
+      res.json(await authService.actualizarInstitucion(actorId(req), req.body));
     } catch (err) {
       next(err);
     }
