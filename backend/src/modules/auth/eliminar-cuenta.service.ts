@@ -127,6 +127,8 @@ export async function eliminarMiCuenta(
       data: {
         voluntarioVehiculo: null,
         voluntarioPatente: null,
+        voluntarioInstitucionTipo: null,
+        voluntarioInstitucionNombre: null,
         voluntarioEnLinea: false,
         voluntarioValidado: false,
       },

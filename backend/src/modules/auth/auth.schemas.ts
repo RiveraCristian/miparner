@@ -60,6 +60,10 @@ export const registerSchema = z.object({
   // Perfil del voluntario
   vehiculo: z.string().max(120).optional(),
   patente: z.string().max(20).optional(),
+  // Institución del voluntario. Opcional para la API: las versiones de la app
+  // anteriores no la mandan. La app actual la pide.
+  institucionTipo: z.enum(["universidad", "otra"]).optional(),
+  institucionNombre: z.string().trim().min(2).max(150).optional(),
 });
 
 export const loginSchema = z.object({

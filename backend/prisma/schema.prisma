@@ -123,6 +123,10 @@ model VoluntarioPerfil {
   voluntarioUsuarioId   Int                                    @unique @map("voluntario_usuario_id")
   voluntarioVehiculo    String?                                @map("voluntario_vehiculo") @db.VarChar(120)
   voluntarioPatente     String?                                @map("voluntario_patente") @db.VarChar(20)
+  // A qué pertenece: el certificado que sube acredita esa institución. Nulos
+  // en las cuentas creadas antes de que se preguntara.
+  voluntarioInstitucionTipo   String?                          @map("voluntario_institucion_tipo") @db.VarChar(20) // universidad | otra
+  voluntarioInstitucionNombre String?                          @map("voluntario_institucion_nombre") @db.VarChar(150)
   voluntarioEnLinea     Boolean                                @default(false) @map("voluntario_en_linea")
   voluntarioValidado    Boolean                                @default(false) @map("voluntario_validado")
   voluntarioPuntos      Int                                    @default(0) @map("voluntario_puntos")

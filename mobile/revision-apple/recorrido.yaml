@@ -52,6 +52,14 @@ appId: cl.miparner
     element: "Continuar"
 - tapOn: "Continuar"
 - extendedWaitUntil:
+    visible: "Tu institución"
+    timeout: 10000
+- tapOn: "Universidad"
+- tapOn: "¿En qué universidad estudias.*"
+- inputText: "Universidad de Chile"
+# "Siguiente" en el teclado pasa al paso que sigue.
+- pressKey: Enter
+- extendedWaitUntil:
     visible: "Cómo te mueves"
     timeout: 10000
 - scrollUntilVisible:

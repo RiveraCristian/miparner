@@ -365,7 +365,13 @@ export async function listarValidaciones(estado: string) {
         },
       },
       voluntarioPerfil: {
-        select: { voluntarioVehiculo: true, voluntarioPatente: true, voluntarioValidado: true },
+        select: {
+          voluntarioVehiculo: true,
+          voluntarioPatente: true,
+          voluntarioValidado: true,
+          voluntarioInstitucionTipo: true,
+          voluntarioInstitucionNombre: true,
+        },
       },
       documentos: {
         where: { isDeleted: false },

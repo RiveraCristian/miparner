@@ -120,6 +120,8 @@ export async function register(dto: RegisterDto, ctx: { canal?: string; ip?: str
           voluntarioUsuarioId: nuevo.usuarioId,
           voluntarioVehiculo: dto.vehiculo ?? null,
           voluntarioPatente: dto.patente ?? null,
+          voluntarioInstitucionTipo: dto.institucionTipo ?? null,
+          voluntarioInstitucionNombre: dto.institucionNombre ?? null,
           createdBy: nuevo.usuarioId,
         },
       });

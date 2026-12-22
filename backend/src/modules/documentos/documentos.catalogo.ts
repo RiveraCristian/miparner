@@ -52,10 +52,16 @@ const CARNET_IDENTIDAD: OpcionDocumento = {
   descripcion: "Foto por ambos lados o PDF de tu cédula vigente.",
 };
 
+// El tipo conserva su nombre antiguo: hay documentos ya subidos con él. Ya no
+// se limita al certificado de alumno regular: sirve cualquier documento que
+// acredite que la persona pertenece a la institución que declaró al
+// registrarse (universidad, bomberos, una fundación…).
 const CERTIFICADO_ESTUDIOS: OpcionDocumento = {
   tipo: "certificado_estudios",
-  titulo: "Certificado de alumno regular",
-  descripcion: "Certificado de estudios emitido por tu universidad, en PDF o foto legible.",
+  titulo: "Certificado de tu institución",
+  descripcion:
+    "Un documento de tu universidad o institución que acredite que perteneces a ella: " +
+    "certificado de alumno regular, de matrícula, credencial o carta. En PDF o foto legible.",
 };
 
 /* ------------------------------------------------------------------ Grupos */
@@ -82,8 +88,8 @@ const IDENTIDAD_VOLUNTARIO: GrupoAcreditacion = {
 
 const ESTUDIOS_VOLUNTARIO: GrupoAcreditacion = {
   grupo: "estudios",
-  titulo: "Tu calidad de estudiante",
-  descripcion: "El programa de voluntariado es para estudiantes universitarios.",
+  titulo: "Tu institución",
+  descripcion: "Confirma que perteneces a la universidad o institución que indicaste.",
   opciones: [CERTIFICADO_ESTUDIOS],
 };
 

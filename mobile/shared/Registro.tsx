@@ -53,6 +53,7 @@ const PASOS_DEPORTISTA: Paso[] = [
 
 const PASOS_VOLUNTARIO: Paso[] = [
   { clave: "cuenta", titulo: "Crea tu cuenta", bajada: "Con esto podrás entrar a Miparner." },
+  { clave: "institucion", titulo: "Tu institución", bajada: "De dónde vienes como voluntario." },
   { clave: "vehiculo", titulo: "Cómo te mueves", bajada: "Para que el deportista sepa en qué viajará." },
   { clave: "permisos", titulo: "Tus autorizaciones", bajada: "Decides tú, una por una." },
 ];
@@ -89,7 +90,7 @@ export function Registro({ rol, onVolver }: { rol: Rol; onVolver: () => void }) 
     fechaNacimiento: "", genero: "", region: "", comuna: "", direccion: "",
     disciplina: "", observaciones: "",
     emergenciaNombre: "", emergenciaTelefono: "", emergenciaRelacion: "",
-    vehiculo: "", patente: "",
+    vehiculo: "", patente: "", institucion: "",
   });
   const set = (k: keyof typeof f) => (v: string) => setF((s) => ({ ...s, [k]: v }));
 
@@ -139,6 +140,8 @@ export function Registro({ rol, onVolver }: { rol: Rol; onVolver: () => void }) 
   const [nivelAutonomia, setNivelAutonomia] = useState("");
   const [nivelAtletico, setNivelAtletico] = useState("");
   const [comunicacion, setComunicacion] = useState("");
+  /** El voluntario viene de una universidad o de otra institución. */
+  const [tipoInstitucion, setTipoInstitucion] = useState<"" | "universidad" | "otra">("");
   const [decisiones, setDecisiones] = useState<DecisionConsentimiento[]>([]);
   const [permisosCompletos, setPermisosCompletos] = useState(false);
 
@@ -153,6 +156,10 @@ export function Registro({ rol, onVolver }: { rol: Rol; onVolver: () => void }) 
     [],
   );
 
+  // La institución se pide al registrarse porque el certificado que sube
+  // después la acredita: sin ella el equipo no sabe contra qué revisarlo.
+  const institucionLista = tipoInstitucion !== "" && f.institucion.trim().length >= 2;
+
   const cuentaLista =
     f.nombre.trim().length >= 2 && /\S+@\S+\.\S+/.test(f.correo) && f.password.length >= 8;
 
@@ -160,6 +167,8 @@ export function Registro({ rol, onVolver }: { rol: Rol; onVolver: () => void }) 
     switch (pasos[paso].clave) {
       case "cuenta":
         return cuentaLista;
+      case "institucion":
+        return institucionLista;
       case "permisos":
         return permisosCompletos;
       default:
@@ -167,7 +176,7 @@ export function Registro({ rol, onVolver }: { rol: Rol; onVolver: () => void }) 
         // desde el perfil, y obligar aquí solo alarga la barrera de entrada.
         return true;
     }
-  }, [pasos, paso, cuentaLista, permisosCompletos]);
+  }, [pasos, paso, cuentaLista, institucionLista, permisosCompletos]);
 
   async function crear() {
     setError("");
@@ -201,7 +210,12 @@ export function Registro({ rol, onVolver }: { rol: Rol; onVolver: () => void }) 
                 emergenciaRelacion: f.emergenciaRelacion.trim() || undefined,
               },
             }
-          : { vehiculo: f.vehiculo.trim() || undefined, patente: f.patente.trim() || undefined }),
+          : {
+              vehiculo: f.vehiculo.trim() || undefined,
+              patente: f.patente.trim() || undefined,
+              institucionTipo: tipoInstitucion || undefined,
+              institucionNombre: f.institucion.trim() || undefined,
+            }),
       });
     } catch (e) {
       setError(
@@ -236,6 +250,9 @@ export function Registro({ rol, onVolver }: { rol: Rol; onVolver: () => void }) 
     if (!puedeAvanzar) {
       if (actual.clave === "cuenta") {
         void anunciar("Para continuar faltan tu nombre, un correo válido y una contraseña de al menos 8 caracteres.");
+      }
+      if (actual.clave === "institucion") {
+        void anunciar("Para continuar, elige si vienes de una universidad o de otra institución y escribe su nombre.");
       }
       return;
     }
@@ -356,6 +373,36 @@ export function Registro({ rol, onVolver }: { rol: Rol; onVolver: () => void }) 
               <CampoTexto label="Nombre" value={f.emergenciaNombre} onChangeText={set("emergenciaNombre")} maxLength={255} {...siguiente(refs.emergenciaTelefono)} />
               <CampoTexto refEntrada={refs.emergenciaTelefono} label="Teléfono" value={f.emergenciaTelefono} onChangeText={set("emergenciaTelefono")} keyboardType="phone-pad" maxLength={30} {...siguiente(refs.emergenciaRelacion)} />
               <CampoTexto refEntrada={refs.emergenciaRelacion} label="¿Quién es de ti?" value={f.emergenciaRelacion} onChangeText={set("emergenciaRelacion")} placeholder="Madre, pareja, entrenador…" maxLength={60} returnKeyType="next" onSubmitEditing={avanzar} />
+            </>
+          )}
+
+          {actual.clave === "institucion" && (
+            <>
+              <Etiqueta style={{ marginBottom: 10 }}>¿De dónde vienes?</Etiqueta>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 18 }}>
+                <Pill label="Universidad" active={tipoInstitucion === "universidad"} onPress={() => setTipoInstitucion("universidad")} />
+                <Pill label="Otra institución" active={tipoInstitucion === "otra"} onPress={() => setTipoInstitucion("otra")} />
+              </View>
+              {tipoInstitucion !== "" && (
+                <CampoTexto
+                  label={tipoInstitucion === "universidad" ? "¿En qué universidad estudias?" : "¿Qué institución?"}
+                  ayuda={
+                    tipoInstitucion === "universidad"
+                      ? "Escríbela con su nombre completo."
+                      : "Por ejemplo, Bomberos de Ñuñoa, una fundación o tu empresa."
+                  }
+                  value={f.institucion}
+                  onChangeText={set("institucion")}
+                  maxLength={150}
+                  obligatorio
+                  returnKeyType="next"
+                  onSubmitEditing={avanzar}
+                />
+              )}
+              <Text style={[font.muted, { marginTop: 4 }]}>
+                Antes de tu primer acompañamiento te pediremos un documento que acredite que
+                perteneces a ella: un certificado, tu credencial o una carta.
+              </Text>
             </>
           )}
 

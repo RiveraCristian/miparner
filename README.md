@@ -76,7 +76,7 @@ respaldo, pero no puede pedir ni aceptar acompañamientos.
 | Rol | Documentos obligatorios |
 |-----|-------------------------|
 | Deportista | Credencial de discapacidad |
-| Voluntario | Cédula de identidad + certificado de alumno regular |
+| Voluntario | Cédula de identidad + certificado de su universidad o institución |
 
 Qué se le pide a cada rol lo define
 [`backend/src/modules/documentos/documentos.catalogo.ts`](backend/src/modules/documentos/documentos.catalogo.ts):

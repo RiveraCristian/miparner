@@ -55,7 +55,8 @@ protección de datos, sus datos van aquí.
 | Dato | Para qué |
 |---|---|
 | Cédula de identidad | Confirmar quién eres antes de que acompañes a alguien |
-| Certificado de alumno regular | Verificar que cumples el requisito del programa |
+| Universidad o institución a la que perteneces | Saber de dónde vienes como voluntario |
+| Certificado de tu institución | Verificar que perteneces a ella |
 | Vehículo y patente | Que el deportista sepa en qué viajará |
 
 ## 3. Datos sensibles

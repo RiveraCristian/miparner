@@ -26,7 +26,7 @@ type Interes = "deportista" | "voluntario" | "organizacion" | "otro";
 
 const INTERESES: { valor: Interes; label: string; detalle: string }[] = [
   { valor: "deportista", label: "Busco acompañamiento", detalle: "Soy deportista con discapacidad" },
-  { valor: "voluntario", label: "Quiero acompañar", detalle: "Soy estudiante y quiero ser voluntario" },
+  { valor: "voluntario", label: "Quiero acompañar", detalle: "Vengo de una universidad u otra institución" },
   { valor: "organizacion", label: "Represento a una organización", detalle: "Club, fundación, universidad" },
   { valor: "otro", label: "Otra cosa", detalle: "Cuéntanos en el mensaje" },
 ];

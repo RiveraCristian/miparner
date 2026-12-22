@@ -68,7 +68,12 @@ interface Solicitud {
     deportistaNecesidades: string[];
     deportistaNivelAtletico: string | null;
   } | null;
-  voluntarioPerfil: { voluntarioVehiculo: string | null; voluntarioPatente: string | null } | null;
+  voluntarioPerfil: {
+    voluntarioVehiculo: string | null;
+    voluntarioPatente: string | null;
+    voluntarioInstitucionTipo: string | null;
+    voluntarioInstitucionNombre: string | null;
+  } | null;
   documentos: Documento[];
   grupos: Grupo[];
   faltantes: string[];
@@ -92,6 +97,13 @@ const tonoDocumento: Record<string, ClaseEstado> = {
   aprobado: "exito",
   rechazado: "critico",
 };
+
+/** Institución declarada por el voluntario, tal como la escribió. */
+function institucionDe(p: Solicitud["voluntarioPerfil"]): string {
+  if (!p?.voluntarioInstitucionNombre) return "Institución sin registrar";
+  const tipo = p.voluntarioInstitucionTipo === "universidad" ? "Universidad" : "Institución";
+  return `${tipo}: ${p.voluntarioInstitucionNombre}`;
+}
 
 const kb = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
@@ -241,9 +253,13 @@ function FichaSolicitud({
           </p>
           <p className="tenue" style={{ fontSize: 14 }}>
             {s.usuarioRol === "voluntario"
-              ? [s.voluntarioPerfil?.voluntarioVehiculo, s.voluntarioPerfil?.voluntarioPatente]
-                  .filter(Boolean)
-                  .join(" · ") || "Voluntario sin vehículo registrado"
+              ? [
+                  // El certificado se revisa contra esta institución.
+                  institucionDe(s.voluntarioPerfil),
+                  [s.voluntarioPerfil?.voluntarioVehiculo, s.voluntarioPerfil?.voluntarioPatente]
+                    .filter(Boolean)
+                    .join(" · ") || "Sin vehículo registrado",
+                ].join(" · ")
               : [
                   s.deportistaPerfil?.deportistaDisciplina,
                   s.deportistaPerfil?.deportistaNivelAtletico

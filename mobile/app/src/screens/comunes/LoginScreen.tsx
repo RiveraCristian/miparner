@@ -205,7 +205,7 @@ function ElegirRol({
       <TarjetaRol
         icono={<HandHeart color={colors.indigo} size={26} />}
         titulo="Quiero acompañar"
-        detalle="Soy estudiante y quiero ser voluntario."
+        detalle="Vengo de una universidad u otra institución y quiero ser voluntario."
         onPress={() => onElegir("voluntario")}
       />
 

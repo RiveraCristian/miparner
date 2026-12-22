@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { Car, LogOut, ShieldCheck, Trash2 } from "lucide-react-native";
+import { Building2, Car, LogOut, ShieldCheck, Trash2 } from "lucide-react-native";
 import { colors, font, fuente } from "../../../../shared/theme";
 import { api } from "../../../../shared/api";
 import { useAuth } from "../../../../shared/auth";
@@ -12,7 +12,12 @@ import type { RootStackParams } from "../../navigation";
 import { iniciales } from "../../../../shared/nombres";
 
 interface Me {
-  voluntarioPerfil?: { voluntarioValidado: boolean; voluntarioVehiculo: string | null; voluntarioPatente: string | null } | null;
+  voluntarioPerfil?: {
+    voluntarioValidado: boolean;
+    voluntarioVehiculo: string | null;
+    voluntarioPatente: string | null;
+    voluntarioInstitucionNombre: string | null;
+  } | null;
 }
 
 /** Cómo se lee cada estado de validación en el perfil. */
@@ -47,6 +52,18 @@ export function PerfilScreen() {
         </View>
       </PanelIndigo>
 
+      <Card style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 12 }}>
+        <View style={[styles.icono, { backgroundColor: colors.indigo }]}>
+          <Building2 color={colors.white} size={20} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Etiqueta>Institución</Etiqueta>
+          <Text style={[font.body, { fontFamily: fuente.fuerte, marginTop: 2 }]}>
+            {perfil?.voluntarioInstitucionNombre ?? "Sin registrar"}
+          </Text>
+        </View>
+      </Card>
+
       <Card style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <View style={[styles.icono, { backgroundColor: colors.indigo }]}>
           <Car color={colors.white} size={20} />
@@ -76,7 +93,7 @@ export function PerfilScreen() {
             <Text style={font.tiny}>
               {estadoCuenta === "aprobado"
                 ? "Puedes ponerte en línea y aceptar acompañamientos."
-                : "Necesitamos tu cédula y tu certificado de alumno regular antes del primer acompañamiento."}
+                : "Necesitamos tu cédula y un certificado de tu institución antes del primer acompañamiento."}
             </Text>
           </View>
         </View>

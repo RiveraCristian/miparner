@@ -9,7 +9,7 @@
  *
  *  · Deportista → credencial de discapacidad O certificado médico,
  *    O una videollamada con el equipo si no tiene ninguno de los dos.
- *  · Voluntario → cédula de identidad + certificado de alumno regular.
+ *  · Voluntario → cédula de identidad + certificado de su universidad o institución.
  *
  * Qué pide cada rol lo decide el backend (`documentos.catalogo.ts`): esta
  * pantalla solo dibuja lo que llega en `/documentos/requeridos`, así que
